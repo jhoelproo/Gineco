@@ -9,6 +9,8 @@ public sealed class RevisionOrtografica
     [InlineData("tamibén", "también")]
     [InlineData("normal", null)]
     [InlineData("NSS", null)]
+    [InlineData("sonografía", null)]
+    [InlineData("SONOGRAFÍAS", null)]
     [InlineData("qzxwsr", null)]
     [InlineData("palabramuylargaquenohayquecorregirporquepuedeseruncodigo", null)]
     public void DetectaPalabrasConElLexicoInstalado(string palabra, string? esperada) =>

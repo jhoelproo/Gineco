@@ -4,7 +4,20 @@ using System.Text.RegularExpressions;
 
 namespace Gineco;
 
-internal record Medico(string Exequatur, string Nombre, bool Administrador);
+internal record Medico(string Exequatur, string Nombre, bool Administrador)
+{
+    internal string ExequaturesAnteriores { get; private init; } = "";
+
+    internal Medico ConExequaturesAnteriores(IReadOnlyCollection<string> anteriores) => anteriores.Count == 0
+        ? this : this with { ExequaturesAnteriores = "|" + string.Join("|", anteriores.Select(CodificarExequatur)) + "|" };
+
+    private static string CodificarExequatur(string exequatur)
+    {
+        // SQLite lower() solo cambia las letras ASCII.
+        string normalizado = string.Concat(exequatur.Select(letra => char.IsAsciiLetterUpper(letra) ? char.ToLowerInvariant(letra) : letra));
+        return Convert.ToHexString(System.Text.Encoding.UTF8.GetBytes(normalizado));
+    }
+}
 internal record Atencion(long Id, Medico Responsable, DateTime Fecha, Dictionary<string, string> Campos,
     bool Finalizada = false, int Version = 0)
 {

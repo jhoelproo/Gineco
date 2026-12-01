@@ -21,11 +21,13 @@ internal sealed partial class Archivo
 {
     private void InicializarDerivaciones()
     {
+        conexion.CreateCollation("nombre_admision", StringComparer.OrdinalIgnoreCase.Compare);
         using var orden = Comando("""
             CREATE TABLE IF NOT EXISTS derivacion(
                 id TEXT PRIMARY KEY, visita INTEGER NOT NULL, llegada TEXT NOT NULL,
                 prioridad TEXT NOT NULL, campos TEXT NOT NULL,
                 historia INTEGER UNIQUE REFERENCES atencion(id), version_impresa INTEGER);
+            CREATE INDEX IF NOT EXISTS derivacion_por_visita ON derivacion(visita,llegada);
             """, null);
         orden.ExecuteNonQuery();
     }
@@ -42,9 +44,13 @@ internal sealed partial class Archivo
             using var orden = Comando("""
                 INSERT INTO derivacion(id,visita,llegada,prioridad,campos)
                 SELECT $id,$visita,$fecha,'',$campos WHERE NOT EXISTS (SELECT 1 FROM retiro_derivacion WHERE derivacion=$id)
+                  AND NOT EXISTS (SELECT 1 FROM identidad_admision WHERE id=$id)
+                  AND NOT EXISTS (
+                      SELECT 1 FROM identidad_admision WHERE visita=$visita AND llegada=$fecha
+                        AND nombre_original=trim($nombre) COLLATE nombre_admision)
                 ON CONFLICT(id) DO NOTHING
                 """, tx, ("$id", fila.Id.ToString()), ("$visita", fila.Visita), ("$fecha", fila.Llegada),
-                ("$campos", JsonSerializer.Serialize(DatosAdmision(fila.Campos))));
+                ("$nombre", fila.Campos["nombre"]), ("$campos", JsonSerializer.Serialize(DatosAdmision(fila.Campos))));
             nuevas += orden.ExecuteNonQuery();
         }
         tx.Commit();
@@ -54,20 +60,28 @@ internal sealed partial class Archivo
     internal List<FilaAdmision> Bandeja()
     {
         using var orden = Comando("""
-            SELECT d.id,d.visita,d.llegada,
-                   coalesce(json_extract(a.campos,'$.nombre'),r.nombre,json_extract(d.campos,'$.nombre')) AS nombre,
-                   coalesce(json_extract(a.campos,'$.cedula'),r.cedula,json_extract(d.campos,'$.cedula'),'') AS cedula,
-                   d.historia,
-                   CASE WHEN d.version_impresa=a.version THEN 3 WHEN a.finalizada=1 THEN 2
-                        WHEN d.historia IS NOT NULL THEN 1 ELSE coalesce(r.estado,0) END AS estado
-            FROM derivacion d LEFT JOIN atencion a ON a.id=d.historia
-            LEFT JOIN cambio_consulta_recibido r ON r.id=d.id
-            WHERE NOT EXISTS (SELECT 1 FROM retiro_derivacion b WHERE b.derivacion=d.id)
-            UNION ALL
-            SELECT r.id,r.visita,r.llegada,r.nombre,r.cedula,NULL,r.estado
-            FROM cambio_consulta_recibido r
-            WHERE NOT EXISTS (SELECT 1 FROM derivacion d WHERE d.id=r.id)
-              AND NOT EXISTS (SELECT 1 FROM retiro_derivacion b WHERE b.derivacion=r.id)
+            WITH filas AS (
+                SELECT i.id,i.visita,i.llegada,i.nombre_original,
+                       coalesce(json_extract(a.campos,'$.nombre'),r.nombre,i.nombre_original) AS nombre,
+                       coalesce(json_extract(a.campos,'$.cedula'),r.cedula,json_extract(d.campos,'$.cedula'),'') AS cedula,
+                       d.historia,
+                       CASE WHEN d.version_impresa=a.version THEN 3 WHEN a.finalizada=1 THEN 2
+                            WHEN d.historia IS NOT NULL THEN 1 ELSE coalesce(r.estado,0) END AS estado,
+                       b.derivacion IS NOT NULL AS retirada
+                FROM identidad_admision i
+                LEFT JOIN derivacion d ON d.id=i.id
+                LEFT JOIN atencion a ON a.id=d.historia
+                LEFT JOIN cambio_consulta_recibido r ON r.id=i.id
+                LEFT JOIN retiro_derivacion b ON b.derivacion=i.id
+            ), ordenadas AS (
+                SELECT *, row_number() OVER (
+                    PARTITION BY visita,llegada,nombre_original COLLATE nombre_admision
+                    ORDER BY retirada DESC,historia IS NOT NULL DESC,estado DESC,id
+                ) AS posicion
+                FROM filas
+            )
+            SELECT id,visita,llegada,nombre,cedula,historia,estado
+            FROM ordenadas WHERE NOT retirada AND (historia IS NOT NULL OR posicion=1)
             ORDER BY estado ASC,llegada DESC,visita DESC
             """, null);
         using var filas = orden.ExecuteReader();

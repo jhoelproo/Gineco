@@ -174,9 +174,9 @@ internal static class Informe
         {
             if (indice > 0) fila.AddText("    \u00a0    ");
             var clave = claves[indice];
-            if (clave == "pruebas")
+            if (clave is "pruebas" or "sonografias")
             {
-                AgregarPruebas(fila, atencion.Valor(clave));
+                AgregarEstudios(fila, clave, atencion.Valor(clave));
                 continue;
             }
             if (clave == "sexo")
@@ -187,7 +187,7 @@ internal static class Informe
             var signo = SignoVital.Buscar(clave);
             var valor = atencion.Valor(clave);
             AgregarValor(fila, signo?.RotuloPdf ?? Etiquetas[clave], signo?.FormatoPdf(valor) ?? valor,
-                destacado: clave == "sonografias" || Clinica.IdentificacionDestacada(clave));
+                destacado: Clinica.IdentificacionDestacada(clave));
         }
     }
 
@@ -227,10 +227,19 @@ internal static class Informe
         fila.Cells[1].VerticalAlignment = VerticalAlignment.Bottom;
     }
 
-    private static void AgregarPruebas(Paragraph fila, string valor)
+    private static void AgregarEstudios(Paragraph fila, string clave, string valor)
     {
-        var pruebas = valor.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        AgregarValor(fila, Etiquetas["pruebas"], string.Join(", ", pruebas), destacado: true);
+        IEnumerable<string> estudios;
+        if (clave == "sonografias")
+        {
+            var seleccion = CatalogoEstudios.Sonografias.Leer(valor);
+            estudios = seleccion.Habituales.Append(seleccion.Otros).Where(texto => texto.Length > 0);
+        }
+        else
+        {
+            estudios = valor.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        }
+        AgregarValor(fila, Etiquetas[clave], string.Join(", ", estudios), destacado: true);
     }
 
     private static void AgregarValor(Paragraph campo, string etiqueta, string valor, bool destacado = false)

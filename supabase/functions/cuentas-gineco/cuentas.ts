@@ -1,9 +1,21 @@
 export type Configuracion = { url: string; publica: string; servicio: string };
 type Datos = Record<string, unknown>;
-type Medico = { exequatur: string; nombre: string; administrador: boolean };
+type Medico = {
+  exequatur: string;
+  nombre: string;
+  administrador: boolean;
+  exequaturesAnteriores?: string[];
+};
 type Registro = { medico: Medico; clave: string };
 
 class ErrorServicio extends Error {}
+
+const accionesAdministrativas = new Set([
+  "registrar",
+  "restablecer",
+  "listar",
+  "editar",
+]);
 
 const responder = (estado: number, datos: Datos = {}) =>
   Response.json(datos, {
@@ -22,12 +34,17 @@ function normalizar(exequatur: unknown): string {
   );
 }
 
-function registro(datos: Datos, administrador: boolean): Registro | null {
+function identidad(datos: Datos) {
   const exequatur = texto(datos.exequatur, 40).trim();
   const nombre = texto(datos.nombre, 300).trim();
+  return exequatur && nombre ? { exequatur, nombre } : null;
+}
+
+function registro(datos: Datos, administrador: boolean): Registro | null {
+  const perfil = identidad(datos);
   const clave = texto(datos.clave, 256);
-  if (!exequatur || !nombre || clave.length < 6) return null;
-  return { medico: { exequatur, nombre, administrador }, clave };
+  if (!perfil || clave.length < 6) return null;
+  return { medico: { ...perfil, administrador }, clave };
 }
 
 function datosMedico(usuario: Datos | undefined): Medico | null {
@@ -85,7 +102,7 @@ class Supabase {
     });
   }
 
-  async iniciar(correo: string, clave: string) {
+  async iniciar(correo: string, clave: string, identificador: string) {
     const respuesta = await this.solicitar(
       "/auth/v1/token?grant_type=password",
       this.config.publica,
@@ -100,8 +117,13 @@ class Supabase {
     }
     if (!respuesta.ok) throw new ErrorServicio();
     const sesion = await respuesta.json();
-    const medico = datosMedico(sesion.user);
-    return medico && typeof sesion.access_token === "string"
+    if (!datosMedico(sesion.user) || typeof sesion.access_token !== "string") {
+      return responder(401);
+    }
+    const medico = await this.rpc<Medico | null>("gineco_datos_cuenta", {
+      alias_correo: correo,
+    });
+    return medico && normalizar(medico.exequatur) === identificador
       ? responder(200, { medico, token: sesion.access_token })
       : responder(401);
   }
@@ -121,6 +143,7 @@ class Supabase {
 
   async crear(cuenta: Registro) {
     const email = await this.alias(normalizar(cuenta.medico.exequatur), true);
+    if (!email) return responder(409);
     const respuesta = await this.solicitar(
       "/auth/v1/admin/users",
       this.config.servicio,
@@ -152,8 +175,23 @@ class Supabase {
       { method: "PUT", body: JSON.stringify({ password: clave }) },
       this.config.servicio,
     );
-    if (!respuesta.ok) throw new ErrorServicio();
-    return responder(200);
+    if (!respuesta.ok && respuesta.status !== 422) throw new ErrorServicio();
+    return responder(respuesta.ok ? 200 : 409);
+  }
+
+  async listar() {
+    const usuarios = await this.rpc<Medico[]>("gineco_listar_cuentas", {});
+    return responder(200, { usuarios });
+  }
+
+  async editar(actual: string, visible: string, nombre: string) {
+    const estado = await this.rpc<number>("gineco_editar_datos_cuenta", {
+      actual,
+      nuevo: normalizar(visible),
+      visible,
+      nuevo_nombre: nombre,
+    });
+    return responder(estado);
   }
 }
 
@@ -165,6 +203,7 @@ async function autenticar(datos: Datos, supabase: Supabase) {
   return supabase.iniciar(
     alias ?? `${crypto.randomUUID()}@cuentas.gineco.invalid`,
     clave,
+    id,
   );
 }
 
@@ -191,6 +230,14 @@ async function gestionar(
     const cuenta = registro(datos, false);
     return cuenta ? supabase.crear(cuenta) : responder(400);
   }
+  if (datos.accion === "listar") return supabase.listar();
+  if (datos.accion === "editar") {
+    const actual = normalizar(datos.actual);
+    const cuenta = identidad(datos);
+    return actual && cuenta
+      ? supabase.editar(actual, cuenta.exequatur, cuenta.nombre)
+      : responder(400);
+  }
   const id = normalizar(datos.exequatur);
   const clave = texto(datos.clave, 256);
   return id && clave.length >= 6
@@ -209,21 +256,18 @@ export async function atender(
     const cuerpo = await solicitud.text();
     if (cuerpo.length > 4096) return responder(413);
     const datos = JSON.parse(cuerpo) as Datos | null;
-    switch (datos?.accion) {
-      case "entrar":
-        return await autenticar(datos, supabase);
-      case "vincular":
-        return await vincular(datos, supabase);
-      case "registrar":
-      case "restablecer":
-        return await gestionar(
-          datos,
-          supabase,
-          solicitud.headers.get("Authorization"),
-        );
-      default:
-        return responder(400);
+    if (!datos) return responder(400);
+    const accion = datos.accion;
+    if (accion === "entrar") return await autenticar(datos, supabase);
+    if (accion === "vincular") return await vincular(datos, supabase);
+    if (typeof accion !== "string" || !accionesAdministrativas.has(accion)) {
+      return responder(400);
     }
+    return await gestionar(
+      datos,
+      supabase,
+      solicitud.headers.get("Authorization"),
+    );
   } catch (error) {
     return responder(error instanceof SyntaxError ? 400 : 503);
   }

@@ -73,6 +73,7 @@ public sealed class Listado
         Assert.False(consulta.IntegrarRetiros([retiro], [derivacion.Id]));
         Assert.Empty(consulta.RetirosPendientes());
         consulta.Recibir([derivacion]);
+        Assert.Equal(0, consulta.Recibir([derivacion with { Id = Guid.NewGuid() }]));
         Assert.Equal(reingreso.Id, Assert.Single(consulta.Bandeja()).Id);
 
         long independiente = consulta.Guardar(Medica, new(0, Medica, derivacion.Llegada, new() { ["nombre"] = "Ficticia" }), null, "");
@@ -80,6 +81,21 @@ public sealed class Listado
         Assert.Empty(consulta.Listar(admin));
         Assert.Throws<InvalidOperationException>(() => consulta.Retirar(admin, independiente, null));
         Assert.Throws<ArgumentException>(() => consulta.Retirar(admin, null, null));
+    }
+
+    [Fact]
+    public void UnReenvioConOtroIdentificadorConservaLaFilaRecibidaDeOtroPuesto()
+    {
+        using var archivo = new Archivo(":memory:");
+        var visita = Visita(17);
+        var original = new CambioConsulta(Guid.NewGuid(), visita.Id, visita.Campos["nombre"], "", EstadoConsulta.Finalizada, 1, visita.Visita, visita.Llegada);
+        archivo.IntegrarCambios([original], []);
+
+        Assert.Equal(0, archivo.Recibir([visita, visita with { Id = Guid.NewGuid() }]));
+        archivo.IntegrarCambios([original with { Evento = Guid.NewGuid(), Id = Guid.NewGuid(), Orden = 2, Estado = EstadoConsulta.EnAtencion }], []);
+        var fila = Assert.Single(archivo.Bandeja());
+        Assert.Equal(visita.Id, fila.Id);
+        Assert.True(fila.SoloRemota);
     }
 
     [Fact]

@@ -13,6 +13,7 @@ internal static class OrtografiaAutomatica
     {
         if (palabra.Length is < 4 or > 45 || palabra.Length < 7 && palabra.All(char.IsUpper)) return null;
         string original = palabra.ToLowerInvariant().Normalize();
+        if (original is "sonografía" or "sonografías") return null;
         var lexico = Espanol.Value;
         if (lexico.Check(original)) return null;
         return Elegir(original, lexico.Suggest(original));

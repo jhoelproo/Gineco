@@ -33,6 +33,7 @@ internal sealed partial class Archivo : IDisposable
                 historia INTEGER PRIMARY KEY REFERENCES atencion(id), version INTEGER NOT NULL);
             """, null);
         comando.ExecuteNonQuery();
+        InicializarUsuarios();
         InicializarPerfiles();
         InicializarDerivaciones();
         InicializarRetiros();
@@ -60,6 +61,9 @@ internal sealed partial class Archivo : IDisposable
         ValidarCuenta(exequatur, nombre, clave);
         var sal = RandomNumberGenerator.GetBytes(16);
         using var transaccion = conexion.BeginTransaction();
+        if (autor is not null) ExigirAdministradorLocal(autor, transaccion);
+        if (ExequaturReservado(exequatur, transaccion))
+            throw new InvalidOperationException("El exequátur pertenece a otra cuenta.");
         using var comando = Comando("""
             INSERT INTO medico(exequatur,nombre,admin,activo,sal,hash)
             SELECT $id,$nombre,$inicial,1,$sal,$hash
@@ -73,8 +77,9 @@ internal sealed partial class Archivo : IDisposable
 
     private static void ValidarCuenta(string exequatur, string nombre, string clave)
     {
-        if (exequatur.Length is < 1 or > 40 || nombre.Length is < 1 or > 300 || clave.Length < MinimoClave)
-            throw new ArgumentException($"Introduce el nombre, un exequátur de hasta 40 caracteres y una contraseña de al menos {MinimoClave} caracteres.");
+        ValidarIdentidad(exequatur, nombre);
+        if (clave.Length < MinimoClave)
+            throw new ArgumentException($"La contraseña debe tener al menos {MinimoClave} caracteres.");
     }
 
     private static byte[] Derivar(string clave, byte[] sal) =>
@@ -89,9 +94,11 @@ internal sealed partial class Archivo : IDisposable
             transaccion, ("$id", exequatur));
         using var lector = comando.ExecuteReader();
         if (!lector.Read()) return null;
-        var valido = CryptographicOperations.FixedTimeEquals((byte[])lector[4], Derivar(clave, (byte[])lector[3]));
-        return valido && string.Equals(nombre, lector.GetString(1), StringComparison.OrdinalIgnoreCase)
-            ? new(lector.GetString(0), lector.GetString(1), lector.GetBoolean(2)) : null;
+        if (!CryptographicOperations.FixedTimeEquals((byte[])lector[4], Derivar(clave, (byte[])lector[3])) ||
+            !string.Equals(nombre, lector.GetString(1), StringComparison.OrdinalIgnoreCase)) return null;
+        var medico = new Medico(lector.GetString(0), lector.GetString(1), lector.GetBoolean(2));
+        lector.Close();
+        return medico.ConExequaturesAnteriores(LeerExequaturesAnteriores(medico.Exequatur, transaccion));
     }
 
     internal List<Medico> UsuariosActivos()
@@ -111,11 +118,7 @@ internal sealed partial class Archivo : IDisposable
         using var transaccion = conexion.BeginTransaction();
         if (Autenticar(administrador.Exequatur, administrador.Nombre, claveAdministrador, transaccion)?.Administrador != true)
             return false;
-        byte[] sal = RandomNumberGenerator.GetBytes(16);
-        using var comando = Comando(
-            "UPDATE medico SET sal=$sal,hash=$hash WHERE exequatur=$id AND activo=1",
-            transaccion, ("$sal", sal), ("$hash", Derivar(nuevaClave, sal)), ("$id", exequatur));
-        bool actualizada = comando.ExecuteNonQuery() == 1;
+        bool actualizada = ActualizarClave(exequatur, nuevaClave, transaccion);
         transaccion.Commit();
         return actualizada;
     }
@@ -127,11 +130,12 @@ internal sealed partial class Archivo : IDisposable
             SELECT id,responsable,nombre_medico,fecha,campos,finalizada,version,
                 EXISTS(SELECT 1 FROM impresion_historia i WHERE i.historia=atencion.id AND i.version=atencion.version)
             FROM atencion
-            WHERE (responsable=$autor COLLATE NOCASE OR $admin=1 OR id IN (SELECT historia FROM derivacion))
+            WHERE (responsable=$autor COLLATE NOCASE OR instr($anteriores, '|' || hex(lower(responsable)) || '|') > 0
+                OR $admin=1 OR id IN (SELECT historia FROM derivacion))
               AND NOT EXISTS (SELECT 1 FROM retiro_historia r WHERE r.historia=atencion.id)
               AND NOT EXISTS (SELECT 1 FROM retiro_derivacion r JOIN derivacion d ON d.id=r.derivacion WHERE d.historia=atencion.id)
             ORDER BY fecha DESC,id DESC
-            """, null, ("$autor", usuario.Exequatur), ("$admin", usuario.Administrador));
+            """, null, ("$autor", usuario.Exequatur), ("$anteriores", usuario.ExequaturesAnteriores), ("$admin", usuario.Administrador));
         using var lector = comando.ExecuteReader();
         var historias = new List<Atencion>();
         while (lector.Read())
@@ -185,11 +189,14 @@ internal sealed partial class Archivo : IDisposable
             UPDATE atencion SET fecha=$fecha,campos=$campos,finalizada=$finalizada,version=version+1,
                 responsable=CASE WHEN finalizada=0 AND id IN (SELECT historia FROM derivacion) THEN $autor ELSE responsable END,
                 nombre_medico=CASE WHEN finalizada=0 AND id IN (SELECT historia FROM derivacion) THEN $nombre ELSE nombre_medico END
-            WHERE id=$id AND version=$version AND (responsable=$autor COLLATE NOCASE OR $admin=1 OR id IN (SELECT historia FROM derivacion))
+            WHERE id=$id AND version=$version AND (responsable=$autor COLLATE NOCASE
+                OR instr($anteriores, '|' || hex(lower(responsable)) || '|') > 0
+                OR $admin=1 OR id IN (SELECT historia FROM derivacion))
               AND NOT EXISTS (SELECT 1 FROM retiro_historia r WHERE r.historia=$id)
               AND NOT EXISTS (SELECT 1 FROM retiro_derivacion r JOIN derivacion d ON d.id=r.derivacion WHERE d.historia=$id)
             """, transaccion, ("$id", anterior.Id), ("$version", anterior.Version), ("$autor", autor.Exequatur),
-            ("$admin", autor.Administrador), ("$nombre", autor.Nombre), ("$fecha", actual.Fecha), ("$campos", JsonSerializer.Serialize(actual.Campos)),
+            ("$admin", autor.Administrador), ("$anteriores", autor.ExequaturesAnteriores), ("$nombre", autor.Nombre),
+            ("$fecha", actual.Fecha), ("$campos", JsonSerializer.Serialize(actual.Campos)),
             ("$finalizada", actual.Finalizada));
         if (comando.ExecuteNonQuery() != 1)
             throw new InvalidOperationException("La historia cambió o no tienes acceso. Vuelve al historial.");

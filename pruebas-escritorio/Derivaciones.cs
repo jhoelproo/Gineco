@@ -2,6 +2,7 @@ using System.Drawing.Printing;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
+using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace Gineco.Pruebas;
@@ -104,6 +105,91 @@ public sealed class Derivaciones
         Assert.Equal(4, llamadas);
         Assert.Equal(1, avisos);
         Assert.Single(archivo.Bandeja());
+    }
+
+    [Fact]
+    public async Task ElReenvioConOtroIdentificadorSeConfirmaSinDuplicarNiReabrirLaHistoria()
+    {
+        using var archivo = new Archivo(":memory:");
+        var original = Nueva() with { Campos = new() { ["nombre"] = "María ficticia" } };
+        archivo.Recibir([original]);
+        var abierta = archivo.AbrirDerivacion(original.Id, Ana);
+        abierta.Campos["nombre"] = "Nombre corregido por la médica";
+        archivo.Guardar(Ana, abierta with { Finalizada = true }, abierta, "");
+        archivo.RegistrarImpresion(Assert.Single(archivo.Listar(Ana)));
+        var reenvio = original with { Id = Guid.NewGuid(), Campos = new() { ["nombre"] = "MARÍA FICTICIA" } };
+        Guid[] confirmados = [];
+        using var cliente = new HttpClient(new Transporte(async req =>
+        {
+            if (req.RequestUri!.AbsolutePath.EndsWith("recibir_derivaciones"))
+                return new(HttpStatusCode.OK) { Content = JsonContent.Create(new[] { reenvio }) };
+            var acuse = await req.Content!.ReadFromJsonAsync<Dictionary<string, Guid[]>>();
+            confirmados = acuse!["ids"];
+            return new(HttpStatusCode.NoContent);
+        }))
+        { BaseAddress = new("https://localhost/") };
+
+        Assert.True(await new EnlaceAdmision(cliente).Sincronizar(archivo, _ => Assert.Fail("Aviso para la misma atención"), default));
+        Assert.Equal(reenvio.Id, Assert.Single(confirmados));
+        var fila = Assert.Single(archivo.Bandeja());
+        Assert.Equal(original.Id, fila.Id);
+        Assert.Equal(abierta.Id, fila.Historia);
+        Assert.True(fila.Impresa);
+        Assert.Equal("Nombre corregido por la médica", fila.Nombre);
+    }
+
+    [Fact]
+    public void DistingueReingresosYVisitasDeDistintoOrigenSinDocumentos()
+    {
+        using var archivo = new Archivo(":memory:");
+        var original = Nueva();
+        var otroEnvio = original with { Id = Guid.NewGuid() };
+        var reingreso = otroEnvio with { Id = Guid.NewGuid(), Visita = original.Visita + 1 };
+        var numeroRepetidoOtroDia = otroEnvio with { Id = Guid.NewGuid(), Llegada = original.Llegada.AddDays(1) };
+        var otraPaciente = otroEnvio with { Id = Guid.NewGuid(), Campos = new() { ["nombre"] = "Otra paciente ficticia" } };
+
+        Assert.Equal(4, archivo.Recibir([original, otroEnvio, reingreso, numeroRepetidoOtroDia, otraPaciente]));
+        Assert.Equal(4, archivo.Bandeja().Count);
+        Assert.Equal(0, archivo.Recibir([otroEnvio]));
+    }
+
+    [Fact]
+    public void ReabrirUnaBaseConUnDuplicadoAntiguoPriorizaLaHistoriaExistente()
+    {
+        var ruta = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".db");
+        try
+        {
+            var original = Nueva();
+            long historia;
+            using (var archivo = new Archivo(ruta))
+            {
+                archivo.Recibir([original]);
+                historia = archivo.AbrirDerivacion(original.Id, Ana).Id;
+            }
+            using var conexion = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = ruta, Pooling = false }.ToString());
+            conexion.Open();
+            using var orden = conexion.CreateCommand();
+            orden.CommandText = """
+                INSERT INTO derivacion(id,visita,llegada,prioridad,campos)
+                SELECT $alias,visita,llegada,prioridad,campos FROM derivacion WHERE id=$original
+                """;
+            orden.Parameters.AddWithValue("$original", original.Id.ToString());
+            orden.Parameters.AddWithValue("$alias", Guid.NewGuid().ToString());
+            Assert.Equal(1, orden.ExecuteNonQuery());
+
+            using var reabierto = new Archivo(ruta);
+            var fila = Assert.Single(reabierto.Bandeja());
+            Assert.Equal(original.Id, fila.Id);
+            Assert.Equal(historia, fila.Historia);
+            orden.CommandText = "SELECT COUNT(*) FROM derivacion";
+            Assert.Equal(2L, orden.ExecuteScalar());
+            reabierto.Alta(null, "ADMIN", "Administradora ficticia", "abcdef");
+            var admin = Assert.IsType<Medico>(reabierto.Entrar("ADMIN", "Administradora ficticia", "abcdef"));
+            reabierto.Retirar(admin, historia, original.Id);
+            Assert.Empty(reabierto.Bandeja());
+            Assert.Equal(2L, orden.ExecuteScalar());
+        }
+        finally { File.Delete(ruta); }
     }
 
     [Theory]

@@ -1,40 +1,41 @@
 namespace Gineco;
 
-internal sealed class EntradaLaboratorio : FlowLayoutPanel
+internal sealed class EntradaEstudios : FlowLayoutPanel
 {
     private readonly CheckBox[] habituales;
-    private readonly CheckBox otros = Casilla("Otros análisis");
+    private readonly CheckBox otros;
     private readonly TextBox detalle = new()
     {
-        Name = "otrosAnalisisDetalle",
         Multiline = true,
         Height = 68,
         Width = 320,
-        ScrollBars = ScrollBars.Vertical,
-        AccessibleName = "Detalle de otros análisis"
+        ScrollBars = ScrollBars.Vertical
     };
 
-    internal EntradaLaboratorio(string guardado)
+    internal EntradaEstudios(CatalogoEstudios catalogo, string guardado)
     {
-        Name = "laboratorios";
+        Name = catalogo.NombreControl;
+        otros = Casilla(catalogo.EtiquetaOtros);
+        detalle.Name = catalogo.NombreDetalle;
+        detalle.AccessibleName = catalogo.EtiquetaDetalle;
         AutoSize = true;
         FlowDirection = FlowDirection.TopDown;
         WrapContents = false;
         Margin = new Padding(0, 0, 0, 12);
-        var analisis = AnalisisLaboratorio.Leer(guardado);
+        var estudios = catalogo.Leer(guardado);
         var opciones = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Margin = Padding.Empty };
         opciones.ColumnStyles.Add(new ColumnStyle { SizeType = SizeType.AutoSize });
         opciones.ColumnStyles.Add(new ColumnStyle { SizeType = SizeType.AutoSize });
-        habituales = AnalisisLaboratorio.Opciones.Select(nombre => Casilla(nombre)).ToArray();
+        habituales = catalogo.Opciones.Select(Casilla).ToArray();
         foreach (var casilla in habituales)
         {
-            casilla.Checked = analisis.Habituales.Contains(casilla.Text);
+            casilla.Checked = estudios.Habituales.Contains(casilla.Text);
             opciones.Controls.Add(casilla);
         }
 
         Controls.Add(opciones);
         Controls.Add(otros);
-        detalle.Text = analisis.Otros.ReplaceLineEndings(Environment.NewLine);
+        detalle.Text = estudios.Otros.ReplaceLineEndings(Environment.NewLine);
         otros.Checked = detalle.Text.Length > 0;
         otros.CheckedChanged += (_, _) => detalle.Visible = otros.Checked;
         detalle.Visible = otros.Checked;
@@ -45,7 +46,7 @@ internal sealed class EntradaLaboratorio : FlowLayoutPanel
     internal bool FaltaDetalle => otros.Checked && string.IsNullOrWhiteSpace(detalle.Text);
     internal void EnfocarDetalle() => detalle.Focus();
 
-    internal string Valor() => new AnalisisLaboratorio(
+    internal string Valor() => new EstudiosIndicados(
         habituales.Where(casilla => casilla.Checked).Select(casilla => casilla.Text).ToArray(),
         otros.Checked ? detalle.Text : "").Guardar();
 

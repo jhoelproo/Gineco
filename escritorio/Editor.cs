@@ -10,7 +10,8 @@ internal sealed partial class Editor : Form
         "Pruebas de laboratorio", "Diagnóstico", "Manejo de medicamentos", "Origen de la enfermedad"
     ];
 
-    private EntradaLaboratorio laboratorios;
+    private EntradaEstudios laboratorios;
+    private EntradaEstudios sonografias;
     private PerfilAplicado? perfilAplicado;
     private readonly ComboBox perfil = new()
     {
@@ -70,7 +71,7 @@ internal sealed partial class Editor : Form
         perfil.SelectedIndex = -1;
         if (perfilAplicado is not null)
             perfil.SelectedItem = perfil.Items.Cast<PerfilClinico>().FirstOrDefault(opcion => opcion.Id == perfilAplicado.Id);
-        laboratorios = new EntradaLaboratorio(anterior?.Valor("pruebas") ?? "");
+        (laboratorios, sonografias) = CrearEntradasDeEstudios(valoresIniciales);
         Estilo.Ventana(this);
         Text = "Historia clínica";
         StartPosition = FormStartPosition.CenterParent;
@@ -226,7 +227,7 @@ internal sealed partial class Editor : Form
             campos.Clear();
             selecciones.Clear();
             vitales.Clear();
-            laboratorios = new EntradaLaboratorio(datos.GetValueOrDefault("pruebas", ""));
+            (laboratorios, sonografias) = CrearEntradasDeEstudios(valoresIniciales);
             CrearPaginas();
             campos["nombre"].TextChanged += (_, _) => ActualizarPaciente();
             ActualizarPaciente();
@@ -309,13 +310,23 @@ internal sealed partial class Editor : Form
         AgregarCampo(Celda(domicilio), "nacionalidad");
     }
 
+    private static (EntradaEstudios Laboratorios, EntradaEstudios Sonografias) CrearEntradasDeEstudios(
+        IReadOnlyDictionary<string, string> datos) =>
+        (new(CatalogoEstudios.Laboratorio, datos.GetValueOrDefault("pruebas") ?? ""),
+            new(CatalogoEstudios.Sonografias, datos.GetValueOrDefault("sonografias") ?? ""));
+
     private void CrearLaboratorios()
     {
         var pagina = Pagina(Secciones[4]);
         Estilo.Campo(pagina, "Pruebas de laboratorio indicadas", laboratorios);
+        Estilo.Campo(pagina, "Sonografías", sonografias);
+        AgregarCampo(pagina, "hallazgos");
         pagina.ClientSizeChanged += (_, _) =>
-            laboratorios.AjustarAncho(Math.Max(160, pagina.ClientSize.Width - pagina.Padding.Horizontal - 20));
-        AgregarCampos(pagina, "hallazgos", "sonografias");
+        {
+            int ancho = Math.Max(160, pagina.ClientSize.Width - pagina.Padding.Horizontal - 20);
+            laboratorios.AjustarAncho(ancho);
+            sonografias.AjustarAncho(ancho);
+        };
     }
 
     private void CrearVitales()
@@ -468,6 +479,7 @@ internal sealed partial class Editor : Form
         foreach (var (clave, seleccion) in selecciones) datos[clave] = seleccion.Valor;
         if (datos["alergias"] != "Sí") datos["detalle_alergias"] = "";
         datos["pruebas"] = laboratorios.Valor();
+        datos["sonografias"] = sonografias.Valor();
         if (exigirNombre && datos["nombre"].Length == 0)
         {
             navegacion.SelectedIndex = 0;
@@ -522,6 +534,12 @@ internal sealed partial class Editor : Form
             navegacion.SelectedIndex = 4;
             laboratorios.EnfocarDetalle();
             throw new ArgumentException("Completa el detalle de otros análisis antes de finalizar.");
+        }
+        if (sonografias.FaltaDetalle)
+        {
+            navegacion.SelectedIndex = 4;
+            sonografias.EnfocarDetalle();
+            throw new ArgumentException("Especifica las otras sonografías antes de finalizar.");
         }
     }
 

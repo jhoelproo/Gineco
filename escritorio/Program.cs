@@ -370,10 +370,31 @@ internal sealed partial class Historias : Form
     {
         try
         {
-            using var configuracion = new Configuracion(archivo, usuario);
+            using var configuracion = new Configuracion(archivo, usuario, AdministrarUsuarios);
             configuracion.ShowDialog(this);
+            if (CambioDeMedico) Close();
         }
         catch (InvalidOperationException error) { MessageBox.Show(this, error.Message); }
+    }
+
+    private void AdministrarUsuarios(Form origen)
+    {
+        try
+        {
+            archivo.ExigirAdministrador(usuario);
+            using var control = AbrirControlUsuarios(origen);
+            if (control?.ShowDialog(origen) != DialogResult.OK) return;
+            CambioDeMedico = true;
+            origen.Close();
+        }
+        catch (InvalidOperationException error) { MessageBox.Show(origen, error.Message, Text); }
+    }
+
+    private ControlUsuarios? AbrirControlUsuarios(Form origen)
+    {
+        if (cuentasCompartidas is null) return new(archivo, usuario);
+        var autorizacion = GestionarCuentaCompartida.Autorizar(origen, cuentasCompartidas);
+        return autorizacion is null ? null : new(cuentasCompartidas, autorizacion, usuario, cierre.Token);
     }
 
     private async Task Alta(Button boton)

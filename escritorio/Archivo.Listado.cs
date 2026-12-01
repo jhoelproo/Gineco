@@ -19,6 +19,12 @@ internal sealed partial class Archivo
                 id TEXT PRIMARY KEY, orden INTEGER NOT NULL, visita INTEGER NOT NULL, llegada TEXT NOT NULL,
                 nombre TEXT NOT NULL, cedula TEXT NOT NULL, estado INTEGER NOT NULL);
             CREATE INDEX IF NOT EXISTS cambio_consulta_por_orden ON cambio_consulta_recibido(orden);
+            CREATE INDEX IF NOT EXISTS cambio_consulta_por_visita ON cambio_consulta_recibido(visita,llegada);
+            CREATE VIEW IF NOT EXISTS identidad_admision AS
+                SELECT id,visita,llegada,trim(json_extract(campos,'$.nombre')) AS nombre_original FROM derivacion
+                UNION ALL
+                SELECT r.id,r.visita,r.llegada,trim(r.nombre) FROM cambio_consulta_recibido r
+                WHERE NOT EXISTS (SELECT 1 FROM derivacion d WHERE d.id=r.id);
             CREATE TABLE IF NOT EXISTS sincronizacion_consulta(
                 id INTEGER PRIMARY KEY CHECK(id=1), instante_utc INTEGER NOT NULL);
             """, null);

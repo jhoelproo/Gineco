@@ -14,10 +14,10 @@ public sealed class Laboratorios
     [InlineData(" hEmOgRaMa\r\nExamen de orina\r\nHemograma\r\nPerfil renal\r\n\r\nCoagulación", "Hemograma\nExamen de orina", "Perfil renal\n\nCoagulación")]
     public void RestauraSeleccionesYConservaTextoLibre(string guardado, string habituales, string otros)
     {
-        var analisis = AnalisisLaboratorio.Leer(guardado);
+        var analisis = CatalogoEstudios.Laboratorio.Leer(guardado);
         Assert.Equal(habituales, string.Join("\n", analisis.Habituales));
         Assert.Equal(otros, analisis.Otros);
-        Assert.Equal(analisis.Guardar(), AnalisisLaboratorio.Leer(analisis.Guardar()).Guardar());
+        Assert.Equal(analisis.Guardar(), CatalogoEstudios.Laboratorio.Leer(analisis.Guardar()).Guardar());
     }
 
     [Theory]
@@ -147,5 +147,18 @@ public sealed class Laboratorios
         Assert.DoesNotContain("Hallazgo de referencia", resaltados);
         Assert.DoesNotContain("Sin registrar", resaltados);
         Assert.DoesNotContain("Diagnósticos (uno por línea): ", resaltados);
+    }
+
+    [Fact]
+    public void ElPdfAgrupaLasSonografiasSeleccionadasYConservaLasLineasDelDetalle()
+    {
+        var atencion = new Atencion(1, new Medico("01", "Médica ficticia", false), new DateTime(2026, 11, 15), new()
+        {
+            ["sonografias"] = "Sonografía obstétrica\nSonografía abdominal\nSonografía de pelvis\nNota clínica ficticia"
+        });
+
+        var textos = TextosDelInforme(atencion).Where(texto => texto.Bold).Select(Contenido);
+        Assert.Contains("Sonografía obstétrica, Sonografía abdominal, Sonografía de pelvis", textos);
+        Assert.Contains("Nota clínica ficticia", textos);
     }
 }

@@ -90,7 +90,7 @@ public sealed partial class Ventanas
             detalle.Text = "Perfil renal";
             otros.Checked = false;
             Assert.False(detalle.Visible);
-            var control = Assert.IsType<EntradaLaboratorio>(editor.Controls.Find("laboratorios", true).Single());
+            var control = Assert.IsType<EntradaEstudios>(editor.Controls.Find("laboratorios", true).Single());
             Assert.Equal("Hemograma\nPrueba de embarazo", control.Valor());
 
             otros.Checked = true;
@@ -116,7 +116,7 @@ public sealed partial class Ventanas
     {
         var secciones = Assert.IsType<ListBox>(editor.Controls.Find("secciones", true).Single());
         secciones.SelectedItem = "Pruebas de laboratorio";
-        var control = Assert.IsType<EntradaLaboratorio>(editor.Controls.Find("laboratorios", true).Single());
+        var control = Assert.IsType<EntradaEstudios>(editor.Controls.Find("laboratorios", true).Single());
         var casillas = Descendientes(control).OfType<CheckBox>().ToArray();
         var otros = casillas.Single(casilla => casilla.Text == "Otros análisis");
         return (casillas.Where(casilla => casilla != otros).ToArray(), otros, Assert.Single(Descendientes(control).OfType<TextBox>()));
@@ -191,7 +191,7 @@ public sealed partial class Ventanas
             Descendientes(editor).OfType<Button>().Single(boton => boton.Text == "Aplicar perfil").PerformClick();
             Assert.Equal("Observación escrita por la médica", editor.Controls.Find("abdomen", true).Single().Text);
             Assert.Equal("Texto de ejemplo del administrador", editor.Controls.Find("motivo", true).Single().Text);
-            var laboratorios = Assert.IsType<EntradaLaboratorio>(editor.Controls.Find("laboratorios", true).Single());
+            var laboratorios = Assert.IsType<EntradaEstudios>(editor.Controls.Find("laboratorios", true).Single());
             Assert.Empty(laboratorios.Valor());
             Capturar(editor, "perfil-aplicado");
             Descendientes(editor).OfType<Button>().Single(boton => boton.Text == "Finalizar").PerformClick();

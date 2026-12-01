@@ -47,6 +47,8 @@ En Admisión se usa SIGEH y en el consultorio se usa Gineco. Instala los archivo
 
 Cuando Admisión confirma una visita de Ginecología, SIGEH guarda la derivación y deja el registro disponible para facturación. Si a Admisión le falta el vínculo o la conexión, la visita permanece en su cola local hasta que pueda enviarla. Si el consultorio está desconectado, recibe las visitas al reconectarse. Gineco consulta las novedades cada cinco segundos y muestra un aviso con sonido. El médico escribe el motivo en la historia.
 
+El reenvío desde el historial de SIGEH conserva la atención de origen. Gineco reconoce su identificador y, para envíos antiguos con otro identificador, compara el número de visita, la fecha y hora y el nombre de admisión. Los reingresos se muestran como visitas separadas.
+
 **Pendiente** (amarillo) indica que aún no se ha abierto la historia. **En atención** (azul) indica que ya se abrió. **Enviada a impresión** (verde) indica que Windows aceptó el trabajo en la cola de impresión. La historia se guarda en la PC del consultorio y se puede reimprimir a partir de los datos guardados. La integración está preparada para un consultorio receptor compartido. La recepción se confirma después de guardar la visita en esa estación.
 
 ### Preparar un vínculo como administrador

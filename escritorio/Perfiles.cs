@@ -66,7 +66,7 @@ internal static class Perfiles
     }
 
     private static string Normalizar(string clave, string texto) => clave == "pruebas"
-        ? AnalisisLaboratorio.Leer(texto).Guardar() : texto.Trim().ReplaceLineEndings("\n");
+        ? CatalogoEstudios.Laboratorio.Leer(texto).Guardar() : texto.Trim().ReplaceLineEndings("\n");
 }
 
 internal sealed record Correccion(string Incorrecta, string Correcta);

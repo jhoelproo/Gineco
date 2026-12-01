@@ -35,9 +35,9 @@ public sealed class CambiosClinicos
         campos["nss"] = "001234567890";
         campos["telefono"] = "8095550123";
         campos["ars"] = "ARS de demostración";
-        campos["pruebas"] = new AnalisisLaboratorio(AnalisisLaboratorio.Opciones, "Perfil renal").Guardar();
+        campos["pruebas"] = new EstudiosIndicados(CatalogoEstudios.Laboratorio.Opciones, "Perfil renal").Guardar();
         campos["diagnosticos"] = "Diagnóstico principal de demostración\nDiagnóstico adicional de demostración";
-        campos["sonografias"] = "Sonografía de demostración";
+        campos["sonografias"] = new EstudiosIndicados(CatalogoEstudios.Sonografias.Opciones, "Sonografía de pelvis").Guardar();
         campos["alergias"] = "Sí";
         campos["origen"] = "Maternidad";
         campos["observaciones_origen"] = "Observación ficticia de una historia anterior";

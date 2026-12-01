@@ -11,6 +11,7 @@ const medico = {
   nombre: "Médica ficticia",
   administrador: false,
 };
+const administrador = { ...medico, administrador: true };
 
 function igual(actual: unknown, esperado: unknown) {
   if (JSON.stringify(actual) !== JSON.stringify(esperado)) {
@@ -38,8 +39,21 @@ function llamar(datos: unknown, pedir: typeof fetch, token?: string) {
 
 Deno.test("El acceso compartido usa el alias central y nunca confía en user_metadata", async () => {
   let llamadas = 0;
+  const actualizado = {
+    ...medico,
+    nombre: "Nombre actualizado",
+    exequaturesAnteriores: ["med-000"],
+  };
   const pedir: typeof fetch = (ruta, opciones) => {
     llamadas++;
+    if (String(ruta).endsWith("gineco_datos_cuenta")) {
+      igual(JSON.parse(String(opciones?.body)), { alias_correo: alias });
+      igual(
+        new Headers(opciones?.headers).get("apikey"),
+        configuracion.servicio,
+      );
+      return Promise.resolve(Response.json(actualizado));
+    }
     if (String(ruta).endsWith("gineco_alias_cuenta")) {
       igual(JSON.parse(String(opciones?.body)), {
         identificador: "med-001",
@@ -57,7 +71,7 @@ Deno.test("El acceso compartido usa el alias central y nunca confía en user_met
         access_token: "sesion-ficticia",
         user: {
           user_metadata: { gineco: { ...medico, administrador: true } },
-          app_metadata: { gineco: medico },
+          app_metadata: { gineco: { ...medico, exequatur: "med-000" } },
         },
       }),
     );
@@ -68,8 +82,115 @@ Deno.test("El acceso compartido usa el alias central y nunca confía en user_met
     clave: "ficticia",
   }, pedir);
   igual(respuesta.status, 200);
-  igual(await respuesta.json(), { medico, token: "sesion-ficticia" });
-  igual(llamadas, 2);
+  igual(await respuesta.json(), {
+    medico: actualizado,
+    token: "sesion-ficticia",
+  });
+  igual(llamadas, 3);
+});
+
+Deno.test("La lista y la edición solo se ejecutan con un administrador vigente", async () => {
+  let rol = medico;
+  let autorizacionVencida = false;
+  let invocaciones = 0;
+  let resultadoEdicion = 200;
+  const pedir: typeof fetch = (ruta, opciones) => {
+    if (String(ruta).endsWith("/auth/v1/user")) {
+      return Promise.resolve(Response.json({
+        app_metadata: { gineco: rol },
+        user_metadata: { gineco: administrador },
+      }, { status: autorizacionVencida ? 403 : 200 }));
+    }
+    invocaciones++;
+    const cabeceras = new Headers(opciones?.headers);
+    igual(cabeceras.get("Authorization"), "Bearer servidor-qa");
+    if (String(ruta).endsWith("gineco_listar_cuentas")) {
+      return Promise.resolve(Response.json([medico, administrador]));
+    }
+    igual(String(ruta).endsWith("gineco_editar_datos_cuenta"), true);
+    igual(JSON.parse(String(opciones?.body)), {
+      actual: "med-001",
+      nuevo: "med-002",
+      visible: "MED-002",
+      nuevo_nombre: "Nombre corregido",
+    });
+    return Promise.resolve(Response.json(resultadoEdicion));
+  };
+  const editar = {
+    accion: "editar",
+    actual: " MED-001 ",
+    exequatur: " MED-002 ",
+    nombre: " Nombre corregido ",
+    administrador: true,
+  };
+  igual((await llamar({ accion: "listar" }, pedir)).status, 403);
+  igual((await llamar(editar, pedir, "qa")).status, 403);
+  autorizacionVencida = true;
+  igual((await llamar({ accion: "listar" }, pedir, "qa")).status, 403);
+  igual(invocaciones, 0);
+  rol = administrador;
+  autorizacionVencida = false;
+  const lista = await llamar({ accion: "listar" }, pedir, "qa");
+  igual(lista.status, 200);
+  igual(await lista.json(), { usuarios: [medico, administrador] });
+  for (
+    const datos of [
+      { ...editar, actual: "" },
+      { ...editar, exequatur: "a".repeat(41) },
+      { ...editar, nombre: " ".repeat(4) },
+      { ...editar, nombre: "n".repeat(301) },
+    ]
+  ) {
+    igual((await llamar(datos, pedir, "qa")).status, 400);
+  }
+  igual(invocaciones, 1);
+  for (const estado of [200, 404, 409]) {
+    resultadoEdicion = estado;
+    igual((await llamar(editar, pedir, "qa")).status, estado);
+  }
+});
+
+Deno.test("Una cuenta que cambia de exequátur durante el acceso debe volver a identificarse", async () => {
+  for (const identidad of [null, { ...medico, exequatur: "med-002" }]) {
+    const pedir: typeof fetch = (ruta) => {
+      if (String(ruta).endsWith("gineco_alias_cuenta")) {
+        return Promise.resolve(Response.json(alias));
+      }
+      if (String(ruta).endsWith("gineco_datos_cuenta")) {
+        return Promise.resolve(Response.json(identidad));
+      }
+      return Promise.resolve(Response.json({
+        access_token: "sesion-ficticia",
+        user: { app_metadata: { gineco: medico } },
+      }));
+    };
+    igual(
+      (await llamar({ accion: "entrar", ...medico, clave: "nueva123" }, pedir))
+        .status,
+      401,
+    );
+  }
+});
+
+Deno.test("Un alta con exequátur histórico no crea una segunda cuenta", async () => {
+  const pedir: typeof fetch = (ruta) => {
+    if (String(ruta).endsWith("/auth/v1/user")) {
+      return Promise.resolve(
+        Response.json({ app_metadata: { gineco: administrador } }),
+      );
+    }
+    igual(String(ruta).endsWith("gineco_alias_cuenta"), true);
+    return Promise.resolve(Response.json(null));
+  };
+  igual(
+    (await llamar(
+      { accion: "registrar", ...medico, clave: "nueva123" },
+      pedir,
+      "qa",
+    ))
+      .status,
+    409,
+  );
 });
 
 Deno.test("Solo el administrador validado en Auth registra una cuenta médica", async () => {
@@ -141,6 +262,7 @@ Deno.test("El vínculo requiere código válido y una autorización de un solo u
 
 Deno.test("Restablecer pide administrador y consulta la cuenta central antes de actualizar", async () => {
   let tieneAlias = false;
+  let estadoActualizacion = 200;
   const pedir: typeof fetch = (ruta, opciones) => {
     if (String(ruta).endsWith("/auth/v1/user")) {
       return Promise.resolve(
@@ -157,7 +279,9 @@ Deno.test("Restablecer pide administrador y consulta la cuenta central antes de 
     }
     igual(opciones?.method, "PUT");
     igual(JSON.parse(String(opciones?.body)), { password: "clave-nueva" });
-    return Promise.resolve(Response.json({ id: "id-ficticio" }));
+    return Promise.resolve(
+      Response.json({ id: "id-ficticio" }, { status: estadoActualizacion }),
+    );
   };
   const datos = {
     accion: "restablecer",
@@ -172,6 +296,10 @@ Deno.test("Restablecer pide administrador y consulta la cuenta central antes de 
       .status,
     400,
   );
+  estadoActualizacion = 422;
+  igual((await llamar(datos, pedir, "sesion-ficticia")).status, 409);
+  estadoActualizacion = 500;
+  igual((await llamar(datos, pedir, "sesion-ficticia")).status, 503);
 });
 
 Deno.test("Rechaza métodos, tamaños y solicitudes inválidas antes de llamar a Auth", async () => {
@@ -196,6 +324,8 @@ Deno.test("Rechaza métodos, tamaños y solicitudes inválidas antes de llamar a
     413,
   );
   igual((await llamar(null, prohibido)).status, 400);
+  igual((await llamar({ accion: 4 }, prohibido)).status, 400);
+  igual((await llamar({ accion: "desconocida" }, prohibido, "qa")).status, 400);
   igual(
     (await llamar({
       accion: "entrar",

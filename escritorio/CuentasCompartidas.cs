@@ -4,9 +4,16 @@ using System.Net.Http.Json;
 
 namespace Gineco;
 
-internal sealed record UsuarioCompartido(string Exequatur, string Nombre, bool Administrador);
+internal sealed record UsuarioCompartido(string Exequatur, string Nombre, bool Administrador)
+{
+    public string[]? ExequaturesAnteriores { get; init; }
+
+    internal Medico ComoMedico() =>
+        new Medico(Exequatur, Nombre, Administrador).ConExequaturesAnteriores(ExequaturesAnteriores ?? []);
+}
 internal sealed record InicioCompartido(UsuarioCompartido Medico, string Token);
 internal sealed record SesionCompartida(Medico Medico, string Token);
+internal sealed record ListadoCuentas(UsuarioCompartido[] Usuarios);
 
 internal sealed class CuentasCompartidas(HttpClient cliente) : IDisposable
 {
@@ -33,7 +40,7 @@ internal sealed class CuentasCompartidas(HttpClient cliente) : IDisposable
         if (inicio?.Medico is not { } usuario || string.IsNullOrWhiteSpace(inicio.Token) ||
             !string.Equals(usuario.Exequatur, exequatur, StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(usuario.Nombre))
             throw new InvalidDataException("El servicio de cuentas devolvió un acceso incompleto.");
-        return new(new(usuario.Exequatur, usuario.Nombre, usuario.Administrador), inicio.Token);
+        return new(usuario.ComoMedico(), inicio.Token);
     }
 
     internal Task Vincular(Medico admin, string clave, string codigo, CancellationToken cancelacion) =>
@@ -44,6 +51,19 @@ internal sealed class CuentasCompartidas(HttpClient cliente) : IDisposable
 
     internal Task Restablecer(string exequatur, string clave, SesionCompartida admin, CancellationToken cancelacion) =>
         Ejecutar(new { accion = "restablecer", exequatur, clave }, admin.Token, cancelacion);
+
+    internal async Task<IReadOnlyList<Medico>> Listar(SesionCompartida admin, CancellationToken cancelacion)
+    {
+        using var respuesta = await Enviar(new { accion = "listar" }, admin.Token, cancelacion);
+        Verificar(respuesta.StatusCode);
+        var listado = await respuesta.Content.ReadFromJsonAsync<ListadoCuentas>(cancelacion);
+        if (listado?.Usuarios is not { } usuarios)
+            throw new InvalidDataException("El servicio de cuentas devolvió un listado incompleto.");
+        return usuarios.Select(usuario => new Medico(usuario.Exequatur, usuario.Nombre, usuario.Administrador)).ToArray();
+    }
+
+    internal Task EditarDatos(string actual, string exequatur, string nombre, SesionCompartida admin, CancellationToken cancelacion) =>
+        Ejecutar(new { accion = "editar", actual, exequatur, nombre }, admin.Token, cancelacion);
 
     private async Task Ejecutar(object datos, string? token, CancellationToken cancelacion)
     {

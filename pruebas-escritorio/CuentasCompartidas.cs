@@ -90,6 +90,7 @@ public sealed class CuentasEntrePuestos
         internal HttpStatusCode Estado = HttpStatusCode.OK;
         internal bool Administrador = true;
         internal bool SinRed;
+        internal UsuarioCompartido[] Usuarios = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage solicitud, CancellationToken cancelacion)
         {
@@ -102,8 +103,10 @@ public sealed class CuentasEntrePuestos
             if (accion == "entrar")
                 return new(HttpStatusCode.OK) { Content = JsonContent.Create(new InicioCompartido(new("QA", "Administrador ficticio", Administrador), "token-qa")) };
             var autorizacion = solicitud.Headers.Authorization;
-            if (accion is "registrar" or "restablecer") Assert.Equal("token-qa", autorizacion?.Parameter);
+            if (accion is "registrar" or "restablecer" or "listar" or "editar") Assert.Equal("token-qa", autorizacion?.Parameter);
             else Assert.Null(autorizacion);
+            if (accion == "listar")
+                return new(HttpStatusCode.OK) { Content = JsonContent.Create(new ListadoCuentas(Usuarios)) };
             return new(HttpStatusCode.Created);
         }
     }

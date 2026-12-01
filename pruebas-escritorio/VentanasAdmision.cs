@@ -79,6 +79,14 @@ public sealed partial class Ventanas
             Assert.Equal("En atención", lista.CurrentRow!.Cells[4].FormattedValue);
             Assert.Equal("Paciente 1", lista.CurrentRow.Cells[0].Value);
             FiltroDeBandeja(ventana, "Todas").Checked = true;
+            transporte.Pendientes = [primera with { Id = Guid.NewGuid() }];
+            var reenvio = ventana.Recibir();
+            EsperarHasta(() => reenvio.IsCompleted);
+            reenvio.GetAwaiter().GetResult();
+            Assert.Empty(transporte.Pendientes);
+            Assert.Equal(3, lista.Rows.Count);
+            var filaOriginal = Assert.Single(lista.Rows.Cast<DataGridViewRow>(), fila => Equals("#1", fila.Cells[3].Value));
+            Assert.Equal("En atención", filaOriginal.Cells[4].FormattedValue);
             var buscar = Descendientes(ventana).OfType<TextBox>().Single();
             buscar.Text = "001-0000001-1";
             Assert.Equal(3, lista.Rows.Count);
