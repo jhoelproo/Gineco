@@ -9,11 +9,38 @@ internal static class OrtografiaAutomatica
     private static readonly Lazy<WordList> Espanol = new(() => WordList.CreateFromFiles(
         Path.Combine(AppContext.BaseDirectory, "Recursos", "Ortografia", "es_DO.dic")));
 
+    private static readonly Dictionary<string, string> TerminosClinicos = """
+        ginecología obstetricia ginecoobstetricia ginecoobstetra obstétrica obstétrico obstétricas
+        sonografía sonografías ecografía ecografías transvaginal transabdominal
+        amenorrea dismenorrea metrorragia menorragia leucorrea especuloscopia
+        preeclampsia eclampsia puerperio multípara nulípara primípara multigesta
+        cesárea cesáreas cefálica podálica episiotomía histerectomía colposcopia
+        anexial endometrial miomatosis endometriosis cervicitis vulvovaginitis
+        """.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).ToDictionary(SinTildes);
+
+    private static readonly Dictionary<string, string> ErroresClinicos = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["obstreticia"] = "obstetricia",
+        ["obstreticria"] = "obstetricia",
+        ["ginecobstretra"] = "ginecoobstetra",
+        ["sonogarfia"] = "sonografía",
+        ["transvagial"] = "transvaginal",
+        ["preeclamsia"] = "preeclampsia"
+    };
+
+    internal static string? SugerirTermino(string palabra)
+    {
+        string original = palabra.ToLowerInvariant().Normalize();
+        if (ErroresClinicos.TryGetValue(original, out var correccion)) return correccion;
+        return TerminosClinicos.TryGetValue(SinTildes(original), out var clinica) && clinica != original ? clinica : null;
+    }
+
     internal static string? Sugerir(string palabra)
     {
+        if (SugerirTermino(palabra) is { } termino) return termino;
         if (palabra.Length is < 4 or > 45 || palabra.Length < 7 && palabra.All(char.IsUpper)) return null;
         string original = palabra.ToLowerInvariant().Normalize();
-        if (original is "sonografía" or "sonografías") return null;
+        if (TerminosClinicos.ContainsKey(SinTildes(original))) return null;
         var lexico = Espanol.Value;
         if (lexico.Check(original)) return null;
         return Elegir(original, lexico.Suggest(original));

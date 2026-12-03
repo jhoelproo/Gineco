@@ -15,6 +15,39 @@ public sealed partial class Ventanas
     private const int LeftButtonKey = 1;
     private const int RightButtonKey = 2;
 
+    [Fact]
+    public async Task ArrastrarYReclasificarConElMenuConservaElEstadoReal()
+    {
+        await EnVentana(() =>
+        {
+            using var archivo = new Archivo(":memory:");
+            var (admin, _) = AdministracionDeUsuarios.CrearCuentas(archivo);
+            for (int dia = 1; dia <= 3; dia++)
+                GuardarHistoriaParaMenu(archivo, admin, $"Paciente {dia}", dia, false);
+            using var ventana = new Historias(archivo, admin);
+            ventana.Show();
+            FiltroDeBandeja(ventana, "Todas").Checked = true;
+            var tabla = Assert.Single(Descendientes(ventana).OfType<DataGridView>());
+            nint EnFila(int indice)
+            {
+                var celda = tabla.GetCellDisplayRectangle(0, indice, false);
+                return Coordenadas(new Point(15, celda.Top + celda.Height / 2));
+            }
+            SendMessage(tabla.Handle, LeftButtonDown, LeftButtonKey, EnFila(0));
+            SendMessage(tabla.Handle, 0x0200, LeftButtonKey, EnFila(1));
+            SendMessage(tabla.Handle, LeftButtonUp, 0, EnFila(1));
+            Assert.Equal(2, tabla.SelectedRows.Count);
+            var menu = AbrirMenuDeHistoria(tabla, 1);
+            Assert.Equal(2, tabla.SelectedRows.Count);
+            Assert.False(Opcion(menu, "Imprimir").Enabled);
+            var mover = Opcion(menu, "Mover al listado");
+            mover.DropDownItems.Cast<ToolStripItem>().Single(i => i.Text == "Enviadas a impresión").PerformClick();
+            FiltroDeBandeja(ventana, "Enviadas a impresión").Checked = true;
+            Assert.Equal(2, tabla.Rows.Count);
+            Assert.All(archivo.Listar(admin), h => Assert.False(h.Impresa || h.Finalizada));
+        });
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -141,7 +174,7 @@ public sealed partial class Ventanas
             {
                 var compartida = Assert.IsType<AccesoCompartido>(permiso);
                 EscribirCuentaCompartida(compartida, "Autorizar", "ficticia");
-                EsperarHasta(() => Descendientes(compartida).OfType<Label>().Any(l => l.Text.StartsWith("Verifica el exequátur")));
+                EsperarHasta(() => Descendientes(compartida).OfType<Label>().Any(l => l.Text.StartsWith("Verifica el usuario")));
                 Assert.Single(archivo.Bandeja());
                 transporte.Administrador = true;
                 EscribirCuentaCompartida(compartida, "Autorizar", "ficticia");

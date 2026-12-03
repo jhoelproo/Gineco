@@ -10,15 +10,19 @@ dotnet test pruebas-escritorio/Gineco.Pruebas.csproj --collect 'XPlat Code Cover
 dotnet publish escritorio/Gineco.csproj -c Release -r win-x64 --self-contained
 ```
 
-Desde la versión 0.1.0, inicia sesión con tu exequátur y contraseña de Gineco. Las cuentas de la organización están en Supabase Auth y se pueden usar en cualquier PC con Gineco e Internet. Los permisos se toman de la cuenta compartida. Desde el historial puedes registrar historias, buscarlas, guardar borradores, finalizar una atención y exportar a PDF. Una corrección de una historia finalizada requiere un motivo. La base clínica de cada PC queda en `%LOCALAPPDATA%\Gineco\historias.sqlite3`.
+Inicia sesión con tu usuario y contraseña de Gineco. Las cuentas médicas compartidas están en Supabase Auth y se pueden usar en cualquier PC con Gineco e Internet. Los administradores también usan su cuenta de Supabase para iniciar sesión y administrar cualquier puesto. Desde el historial puedes registrar historias, buscarlas, guardar borradores, finalizar una atención y exportar a PDF. Una corrección de una historia finalizada requiere un motivo. La base clínica de cada PC queda en `%LOCALAPPDATA%\Gineco\historias.sqlite3`.
 
 La base de la versión Django se conserva por separado. La aplicación de escritorio aún no migra las cuentas ni las atenciones de Django, y quedan pendientes la desactivación de cuentas desde la interfaz y la reutilización de fichas de pacientes.
 
 En la versión 0.1.1, el editor incluye un selector AM/PM y la bandeja, el historial y el PDF muestran la hora en formato de 12 horas. El PDF destaca en negrita el nombre, NSS, teléfono y ARS de la paciente, además del nombre y exequátur del médico. La sección de origen muestra la opción seleccionada. Las observaciones del origen que se registraron antes se conservan en las historias guardadas.
 
-**Registrarse**, **Registrar médico** y **Olvidé mi contraseña** requieren la autorización de un administrador con cuenta compartida. El mínimo es de seis caracteres al crear o restablecer una contraseña. En una PC con cuentas de la versión anterior, **Usar una cuenta de esta PC** abre el acceso local y sus sugerencias de usuarios. Las cuentas médicas antiguas se pueden registrar como compartidas conservando su exequátur.
+**Registrarse**, **Registrar médico** y **Olvidé mi contraseña** requieren la autorización de un administrador con cuenta compartida. El mínimo es de seis caracteres al crear o restablecer una contraseña.
 
-El primer administrador se vincula en el equipo donde ya tiene su cuenta local. Un operador del proyecto Ginecología prepara un archivo privado `%LOCALAPPDATA%\Gineco\vinculo-cuentas.dat` con un código aleatorio de 32 bytes en hexadecimal minúsculo. Supabase guarda su SHA-256, el exequátur autorizado en minúsculas ASCII y su vencimiento en `gineco_privado.vinculo_administrador`. En Gineco, el administrador escribe su exequátur y contraseña local, y pulsa **Vincular mi administrador local**. El código se consume una vez. A partir de entonces puede usar **Iniciar sesión** desde otra PC.
+Para activar una cuenta administradora a partir de una cuenta local anterior, un operador del proyecto Ginecología prepara el archivo privado `%LOCALAPPDATA%\Gineco\vinculo-cuentas.dat` con un código de un solo uso. En el puesto de origen, el administrador escribe su usuario y contraseña y pulsa **Activar mi cuenta de administrador**. Una vez activada, la cuenta se usa con **Iniciar sesión** en cualquier puesto. Las cuentas médicas nuevas se crean desde **Registrar médico** y se pueden editar desde **Configuración → Control de usuarios**.
+
+
+Para conservar una cuenta médica creada en un solo puesto, abre Gineco en esa PC, escribe el usuario y contraseña anteriores y pulsa **Activar mi cuenta médica anterior**. El administrador autoriza la activación con su cuenta de Gineco. La cuenta conserva el usuario, la contraseña y los datos profesionales. Después se puede usar en cualquier puesto. Si el usuario ya existe con otra contraseña, la activación informa del conflicto y conserva ambas cuentas.
+
 
 
 La interfaz de Windows comparte tipografía, colores y controles mediante `Estilo.cs`. Usa verde para guardar, azul petróleo para acciones principales y botones neutros para navegación, cancelación y exportación. Acompaña siempre el color con una etiqueta visible. Mantén el nombre de la paciente visible en el editor y los campos clínicos en el orden indicado por el formulario. Los signos vitales se introducen sin unidades y el PDF las añade al exportar.

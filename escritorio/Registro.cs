@@ -38,7 +38,7 @@ internal sealed class Registro : Form
         if (cuenta.ShowDialog(this) != DialogResult.OK) return;
         try
         {
-            archivo.Alta(autor, cuenta.Exequatur, cuenta.Nombre, cuenta.Clave);
+            archivo.Alta(autor, cuenta.Exequatur, cuenta.Nombre, cuenta.Clave, cuenta.Matricula, cuenta.Especialidad);
             DialogResult = DialogResult.OK;
         }
         catch (Microsoft.Data.Sqlite.SqliteException)

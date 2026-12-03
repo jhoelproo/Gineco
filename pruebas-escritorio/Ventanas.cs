@@ -78,8 +78,9 @@ public sealed partial class Ventanas
             editor.Show();
             editor.Controls.Find("nombre", true).Single().Text = "Paciente ficticia";
             var (casillas, otros, detalle) = AbrirLaboratorios(editor);
-            Assert.Equal(new[] { "Hemograma", "Examen de orina", "Prueba de embarazo", "Glicemia", "Coprológico" },
+            Assert.Equal(new[] { "Hemograma", "Examen de orina", "Prueba de embarazo", "Glicemia", "Coprológico" }.Select(texto => texto.ToUpperInvariant()),
                 casillas.Select(casilla => casilla.Text));
+            Assert.All(casillas, casilla => Assert.True(casilla.Font.Bold));
             Assert.All(casillas, casilla => Assert.False(casilla.Checked));
             Assert.False(detalle.Visible);
 
@@ -94,11 +95,11 @@ public sealed partial class Ventanas
             Assert.Equal("Hemograma\nPrueba de embarazo", control.Valor());
 
             otros.Checked = true;
-            Assert.Equal("Perfil renal", detalle.Text);
+            Assert.Equal("PERFIL RENAL", detalle.Text);
             Capturar(editor, "laboratorios");
             Descendientes(editor).OfType<Button>().Single(boton => boton.Text == "Guardar borrador").PerformClick();
             var guardada = Assert.Single(archivo.Listar(medico));
-            Assert.Equal("Hemograma\nPrueba de embarazo\nPerfil renal", guardada.Valor("pruebas"));
+            Assert.Equal("Hemograma\nPrueba de embarazo\nPERFIL RENAL", guardada.Valor("pruebas"));
 
             using var reabierto = new Editor(archivo, medico, guardada);
             reabierto.Show();
@@ -108,7 +109,7 @@ public sealed partial class Ventanas
             Assert.True(guardadas[2].Checked);
             Assert.True(otrosGuardados.Checked);
             Assert.True(detalleGuardado.Visible);
-            Assert.Equal("Perfil renal", detalleGuardado.Text);
+            Assert.Equal("PERFIL RENAL", detalleGuardado.Text);
         });
     }
 
@@ -189,7 +190,7 @@ public sealed partial class Ventanas
             selector.SelectedIndex = 0;
             Assert.Contains(Descendientes(editor).OfType<Label>(), texto => texto.Text.Contains("Por aplicar"));
             Descendientes(editor).OfType<Button>().Single(boton => boton.Text == "Aplicar perfil").PerformClick();
-            Assert.Equal("Observación escrita por la médica", editor.Controls.Find("abdomen", true).Single().Text);
+            Assert.Equal("OBSERVACIÓN ESCRITA POR LA MÉDICA", editor.Controls.Find("abdomen", true).Single().Text);
             Assert.Equal("Texto de ejemplo del administrador", editor.Controls.Find("motivo", true).Single().Text);
             var laboratorios = Assert.IsType<EntradaEstudios>(editor.Controls.Find("laboratorios", true).Single());
             Assert.Empty(laboratorios.Valor());
@@ -214,7 +215,7 @@ public sealed partial class Ventanas
                 dialogo.Start();
                 Descendientes(aprendizaje).OfType<Button>().Single(boton => boton.Text == "Usar propuesta como predeterminado").PerformClick();
                 Descendientes(aprendizaje).OfType<Button>().Single(boton => boton.Text == "Guardar predeterminados").PerformClick();
-                Assert.Equal("Observación escrita por la médica", archivo.LeerPerfiles()[0].Campos["abdomen"]);
+                Assert.Equal("OBSERVACIÓN ESCRITA POR LA MÉDICA", archivo.LeerPerfiles()[0].Campos["abdomen"]);
             }
             using var revision = new RevisionExportacion(archivo.PrepararExportacion(historia));
             revision.Show();
@@ -285,15 +286,15 @@ public sealed partial class Ventanas
             Assert.True(botonAnadir.Visible);
             Capturar(editor, "sugerencias-medico");
             botonAnadir.PerformClick();
-            Assert.Equal("Nota de la médica" + Environment.NewLine + sugerencia, manejo.Text);
+            Assert.Equal("NOTA DE LA MÉDICA" + Environment.NewLine + sugerencia.ToUpperInvariant(), manejo.Text);
             ElegirCasilla(editor, "estatus", "Alta");
             ElegirCasilla(editor, "estatus", "Admitida");
             Descendientes(editor).OfType<Button>().Single(boton => boton.Text == "Guardar borrador").PerformClick();
-            var guardada = Assert.Single(archivo.Listar(medico), historia => historia.Nombre == "Otra paciente ficticia");
+            var guardada = Assert.Single(archivo.Listar(medico), historia => historia.Nombre == "OTRA PACIENTE FICTICIA");
             Assert.Equal("Admitida", guardada.Valor("estatus"));
             Assert.Equal("Otros", guardada.Valor("origen"));
-            Assert.Equal("Detalle de ejemplo", guardada.Valor("lugar"));
-            Assert.Contains(sugerencia, guardada.Valor("manejo"));
+            Assert.Equal("DETALLE DE EJEMPLO", guardada.Valor("lugar"));
+            Assert.Contains(sugerencia.ToUpperInvariant(), guardada.Valor("manejo"));
         });
     }
 
@@ -321,7 +322,7 @@ public sealed partial class Ventanas
             nss.Text = "001-234-567";
             var botones = Descendientes(editor).OfType<Button>().ToArray();
             botones.Single(boton => boton.Text == "Buscar afiliada").PerformClick();
-            Assert.Equal("Paciente ficticia", editor.Controls.Find("nombre", true).Single().Text);
+            Assert.Equal("PACIENTE FICTICIA", editor.Controls.Find("nombre", true).Single().Text);
             Assert.Equal("00123456789", editor.Controls.Find("cedula", true).Single().Text);
             Assert.Empty(editor.Controls.Find("edad", true).Single().Text);
             editor.Controls.Find("motivo", true).Single().Text = "Borrador actual";
@@ -347,7 +348,7 @@ public sealed partial class Ventanas
                     var paneles = Descendientes(comparacion).OfType<TextBox>().ToArray();
                     comparacionVerificada = paneles.Length == 2 && paneles.All(panel => panel.ReadOnly) &&
                         paneles.Any(panel => panel.Text.Contains("Diagnóstico anterior ficticio")) &&
-                        paneles.Any(panel => panel.Text.Contains("Borrador actual")) &&
+                        paneles.Any(panel => panel.Text.Contains("BORRADOR ACTUAL")) &&
                         comparacion.ActiveControl?.Text == "Volver al historial";
                     Capturar(comparacion, "comparacion-historias");
                     comparacion.Close();
@@ -361,9 +362,8 @@ public sealed partial class Ventanas
             Assert.True(soloLectura);
             Assert.True(comparacionVerificada);
             Assert.Contains("Diagnóstico anterior ficticio", textoVista);
-            Assert.Equal("Borrador actual", editor.Controls.Find("motivo", true).Single().Text);
-
             secciones.SelectedIndex = 1;
+            Assert.Equal("BORRADOR ACTUAL", editor.Controls.Find("motivo", true).Single().Text);
             var alergias = Assert.IsType<SeleccionClinica>(editor.Controls.Find("alergias", true).Single());
             var detalle = editor.Controls.Find("detalle_alergias", true).Single();
             Assert.Empty(alergias.Valor);
@@ -385,7 +385,7 @@ public sealed partial class Ventanas
             ElegirCasilla(editor, "alergias", "No");
             Assert.False(detalle.Visible);
             botones.Single(boton => boton.Text == "Guardar borrador").PerformClick();
-            var guardada = Assert.Single(archivo.Listar(admin), historia => historia.Valor("motivo") == "Borrador actual");
+            var guardada = Assert.Single(archivo.Listar(admin), historia => historia.Valor("motivo") == "BORRADOR ACTUAL");
             Assert.Equal("No", guardada.Valor("alergias"));
             Assert.Empty(guardada.Valor("detalle_alergias"));
         });
@@ -478,9 +478,9 @@ public sealed partial class Ventanas
             Assert.Equal(DialogResult.OK, editor.DialogResult);
         }
         var atencion = Assert.Single(archivo.Listar(medico));
-        Assert.Equal("Elena Martínez · paciente ficticia", atencion.Nombre);
+        Assert.Equal("ELENA MARTÍNEZ · PACIENTE FICTICIA", atencion.Nombre);
         Assert.Equal("110/70", atencion.Valor("ta"));
-        Assert.Equal("Motivo ficticio para comprobar el guardado.", atencion.Valor("motivo"));
+        Assert.Equal("MOTIVO FICTICIO PARA COMPROBAR EL GUARDADO.", atencion.Valor("motivo"));
         using var historialGuardado = new Historias(archivo, medico);
         historialGuardado.Show();
         var tabla = Assert.Single(Descendientes(historialGuardado).OfType<DataGridView>());

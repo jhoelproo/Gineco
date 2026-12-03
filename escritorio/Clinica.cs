@@ -6,10 +6,17 @@ namespace Gineco;
 
 internal record Medico(string Exequatur, string Nombre, bool Administrador)
 {
+    public string? Matricula { get; init; }
+    public string Especialidad { get; init; } = "";
+    internal string MatriculaVisible => Matricula ?? Exequatur;
     internal string ExequaturesAnteriores { get; private init; } = "";
 
     internal Medico ConExequaturesAnteriores(IReadOnlyCollection<string> anteriores) => anteriores.Count == 0
-        ? this : this with { ExequaturesAnteriores = "|" + string.Join("|", anteriores.Select(CodificarExequatur)) + "|" };
+        ? this : this with
+        {
+            ExequaturesAnteriores = (ExequaturesAnteriores.Length == 0 ? "|" : ExequaturesAnteriores) +
+                string.Join("|", anteriores.Select(CodificarExequatur)) + "|"
+        };
 
     private static string CodificarExequatur(string exequatur)
     {

@@ -37,7 +37,19 @@ function normalizar(exequatur: unknown): string {
 function identidad(datos: Datos) {
   const exequatur = texto(datos.exequatur, 40).trim();
   const nombre = texto(datos.nombre, 300).trim();
-  return exequatur && nombre ? { exequatur, nombre } : null;
+  if (!exequatur || !nombre) return null;
+  if (datos.matricula == null) return { exequatur, nombre };
+  const matricula = texto(datos.matricula, 40).trim();
+  if (
+    !matricula || typeof datos.especialidad !== "string" ||
+    datos.especialidad.length > 300
+  ) return null;
+  return {
+    exequatur,
+    nombre,
+    matricula,
+    especialidad: datos.especialidad.trim(),
+  };
 }
 
 function registro(datos: Datos, administrador: boolean): Registro | null {
@@ -184,13 +196,23 @@ class Supabase {
     return responder(200, { usuarios });
   }
 
-  async editar(actual: string, visible: string, nombre: string) {
-    const estado = await this.rpc<number>("gineco_editar_datos_cuenta", {
-      actual,
-      nuevo: normalizar(visible),
-      visible,
-      nuevo_nombre: nombre,
-    });
+  async editar(
+    actual: string,
+    visible: string,
+    nombre: string,
+    matricula?: string,
+    especialidad?: string,
+  ) {
+    const estado = await this.rpc<number>(
+      matricula ? "gineco_editar_profesional" : "gineco_editar_datos_cuenta",
+      {
+        ...(matricula ? { matricula, especialidad } : {}),
+        actual,
+        nuevo: normalizar(visible),
+        visible,
+        nuevo_nombre: nombre,
+      },
+    );
     return responder(estado);
   }
 }
@@ -235,7 +257,13 @@ async function gestionar(
     const actual = normalizar(datos.actual);
     const cuenta = identidad(datos);
     return actual && cuenta
-      ? supabase.editar(actual, cuenta.exequatur, cuenta.nombre)
+      ? supabase.editar(
+        actual,
+        cuenta.exequatur,
+        cuenta.nombre,
+        cuenta.matricula,
+        cuenta.especialidad,
+      )
       : responder(400);
   }
   const id = normalizar(datos.exequatur);

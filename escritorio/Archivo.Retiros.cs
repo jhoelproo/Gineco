@@ -9,6 +9,7 @@ internal sealed partial class Archivo
     private void InicializarRetiros()
     {
         using var orden = Comando("""
+            CREATE TABLE IF NOT EXISTS carpeta_consulta(clave TEXT PRIMARY KEY, carpeta INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS retiro_historia(
                 historia INTEGER PRIMARY KEY REFERENCES atencion(id), autor TEXT NOT NULL, fecha TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS retiro_derivacion(
@@ -17,6 +18,42 @@ internal sealed partial class Archivo
             CREATE TABLE IF NOT EXISTS retiro_recibido(id INTEGER PRIMARY KEY CHECK(id=1), orden INTEGER NOT NULL);
             """, null);
         orden.ExecuteNonQuery();
+    }
+
+    internal Dictionary<string, EstadoConsulta> Carpetas()
+    {
+        using var orden = Comando("SELECT clave,carpeta FROM carpeta_consulta", null);
+        using var lector = orden.ExecuteReader();
+        var carpetas = new Dictionary<string, EstadoConsulta>();
+        while (lector.Read()) carpetas.Add(lector.GetString(0), (EstadoConsulta)lector.GetInt32(1));
+        return carpetas;
+    }
+
+    internal void MoverEnBandeja(Medico admin, IEnumerable<string> claves, EstadoConsulta? destino)
+    {
+        using var tx = conexion.BeginTransaction();
+        ExigirAdministrador(admin, tx);
+        foreach (string clave in claves.Distinct())
+        {
+            using var orden = destino.HasValue
+                ? Comando("INSERT OR REPLACE INTO carpeta_consulta VALUES($clave,$destino)", tx, ("$clave", clave), ("$destino", (int)destino.Value))
+                : Comando("DELETE FROM carpeta_consulta WHERE clave=$clave", tx, ("$clave", clave));
+            orden.ExecuteNonQuery();
+        }
+        tx.Commit();
+    }
+
+    internal void RetirarSeleccionadas(Medico admin, IEnumerable<(long? Historia, Guid? Derivacion)> filas)
+    {
+        using var tx = conexion.BeginTransaction();
+        ExigirAdministrador(admin, tx);
+        foreach (var fila in filas)
+        {
+            if (fila.Derivacion is Guid id) RetirarDerivacion(admin, id, tx);
+            else if (fila.Historia is long historia) RetirarHistoria(admin, historia, tx);
+            else throw new ArgumentException("Selecciona una atención.");
+        }
+        tx.Commit();
     }
 
     internal void Retirar(Medico usuario, long? historia, Guid? derivacion, SesionCompartida? autorizacion = null)

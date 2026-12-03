@@ -86,7 +86,7 @@ public sealed partial class Ventanas
                 if (paso is 0 or 2 && Application.OpenForms.OfType<Cuenta>().FirstOrDefault(ventana => ventana.Visible) is { } acceso)
                 {
                     Assert.Empty(acceso.Clave);
-                    Entrar(acceso, paso == 0 ? "A" : "M", paso == 0 ? "Administradora ficticia" : "Médica ficticia");
+                    Entrar(acceso, paso == 0 ? "A" : "M");
                     paso++;
                 }
                 else if (Application.OpenForms.OfType<Historias>().FirstOrDefault(ventana => ventana.Visible) is { } historias)
@@ -103,9 +103,8 @@ public sealed partial class Ventanas
         });
     }
 
-    private static void Entrar(Cuenta ventana, string exequatur, string nombre)
+    private static void Entrar(Cuenta ventana, string exequatur)
     {
-        ventana.Controls.Find("nombreCuenta", true).Single().Text = nombre;
         ventana.Controls.Find("exequaturCuenta", true).Single().Text = exequatur;
         ventana.Controls.Find("claveCuenta", true).Single().Text = "abcdef";
         Descendientes(ventana).OfType<Button>().Single(boton => boton.Text == "Continuar").PerformClick();

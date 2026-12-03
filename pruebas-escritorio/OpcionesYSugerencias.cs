@@ -16,12 +16,12 @@ public sealed class OpcionesYSugerencias
         historia.Campos["estatus"] = "Admitida";
         historia.Campos["origen"] = "Maternidad";
         var documento = DdlWriter.WriteToString(Informe.CrearDocumento(historia));
-        Assert.Contains("Femenino", documento);
-        Assert.Contains("Admitida", documento);
-        Assert.Contains("Maternidad", documento);
-        Assert.DoesNotContain("Otro valor anterior", documento);
-        Assert.DoesNotContain("Procedimiento anterior de prueba", documento);
-        Assert.DoesNotContain("Observación anterior de prueba", documento);
+        Assert.Contains("FEMENINO", documento);
+        Assert.Contains("ADMITIDA", documento);
+        Assert.Contains("MATERNIDAD", documento);
+        Assert.DoesNotContain("OTRO VALOR ANTERIOR", documento);
+        Assert.DoesNotContain("PROCEDIMIENTO ANTERIOR DE PRUEBA", documento);
+        Assert.DoesNotContain("OBSERVACIÓN ANTERIOR DE PRUEBA", documento);
     }
 
     [Fact]

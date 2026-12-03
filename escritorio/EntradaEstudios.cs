@@ -6,6 +6,7 @@ internal sealed class EntradaEstudios : FlowLayoutPanel
     private readonly CheckBox otros;
     private readonly TextBox detalle = new()
     {
+        CharacterCasing = CharacterCasing.Upper,
         Multiline = true,
         Height = 68,
         Width = 320,
@@ -16,6 +17,7 @@ internal sealed class EntradaEstudios : FlowLayoutPanel
     {
         Name = catalogo.NombreControl;
         otros = Casilla(catalogo.EtiquetaOtros);
+        detalle.Font = Estilo.LetraFuerte;
         detalle.Name = catalogo.NombreDetalle;
         detalle.AccessibleName = catalogo.EtiquetaDetalle;
         AutoSize = true;
@@ -30,6 +32,9 @@ internal sealed class EntradaEstudios : FlowLayoutPanel
         foreach (var casilla in habituales)
         {
             casilla.Checked = estudios.Habituales.Contains(casilla.Text);
+            casilla.Tag = casilla.Text;
+            casilla.Text = casilla.Text.ToUpperInvariant();
+            casilla.Font = Estilo.LetraFuerte;
             opciones.Controls.Add(casilla);
         }
 
@@ -47,7 +52,7 @@ internal sealed class EntradaEstudios : FlowLayoutPanel
     internal void EnfocarDetalle() => detalle.Focus();
 
     internal string Valor() => new EstudiosIndicados(
-        habituales.Where(casilla => casilla.Checked).Select(casilla => casilla.Text).ToArray(),
+        habituales.Where(casilla => casilla.Checked).Select(casilla => (string)casilla.Tag!).ToArray(),
         otros.Checked ? detalle.Text : "").Guardar();
 
     private static CheckBox Casilla(string texto) => new()

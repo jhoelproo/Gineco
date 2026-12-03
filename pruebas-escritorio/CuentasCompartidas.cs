@@ -79,6 +79,83 @@ public sealed class CuentasEntrePuestos
         Assert.True(Assert.Single(archivo.Listar(local)).Finalizada);
     }
 
+    [Fact]
+    public async Task LaActivacionConservaLaCuentaYElHistorialTrasCambiarDeUsuario()
+    {
+        using var archivo = new Archivo(":memory:");
+        var (admin, medico) = AdministracionDeUsuarios.CrearCuentas(archivo);
+        archivo.Guardar(medico, new(0, medico, new(2026, 12, 2), new() { ["nombre"] = "Paciente ficticia" }), null, "");
+        archivo.EditarUsuario(admin, medico.Exequatur, "MED-02", medico.Nombre, "123", "Obstetricia");
+        var local = Assert.IsType<Medico>(archivo.Entrar("MED-02", "medico123"));
+        var nube = new Medico("MED-03", local.Nombre, false).ConExequaturesAnteriores(["MED-02"]);
+        Assert.Empty(archivo.Listar(archivo.IncorporarNombresAnterioresLocales(nube)));
+        using var transporte = new ServicioActivacion();
+        using var cuentas = Crear(transporte);
+        var autorizacion = new SesionCompartida(admin, "token-qa");
+        await GestionarCuentaCompartida.ActivarMedico(archivo, cuentas, autorizacion, local, "medico123", default);
+        await GestionarCuentaCompartida.ActivarMedico(archivo, cuentas, autorizacion, local, "medico123", default);
+        Assert.Equal(1, transporte.Altas);
+        Assert.NotNull(archivo.Entrar("MED-02", "medico123"));
+        Assert.Single(archivo.Listar(archivo.IncorporarNombresAnterioresLocales(nube)));
+        Assert.Empty(archivo.Listar(archivo.IncorporarNombresAnterioresLocales(new("OTRO", local.Nombre, false))));
+        archivo.EditarUsuario(admin, "MED-02", "OTRO", local.Nombre);
+        Assert.Single(archivo.Listar(archivo.IncorporarNombresAnterioresLocales(nube)));
+        Assert.Empty(archivo.Listar(archivo.IncorporarNombresAnterioresLocales(new("OTRO", local.Nombre, false))));
+    }
+
+    [Fact]
+    public async Task LaActivacionRechazaLaFaltaDePermisoYNoSobrescribeUnaCuentaDuplicada()
+    {
+        using var archivo = new Archivo(":memory:");
+        var (admin, local) = AdministracionDeUsuarios.CrearCuentas(archivo);
+        using var transporte = new ServicioActivacion { RechazarAlta = true };
+        using var cuentas = Crear(transporte);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => GestionarCuentaCompartida.ActivarMedico(
+            archivo, cuentas, new(local, "token-falso"), local, "medico123", default));
+        Assert.Equal(0, transporte.Altas);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => GestionarCuentaCompartida.ActivarMedico(
+            archivo, cuentas, new(admin, "token-qa"), local, "medico123", default));
+        Assert.NotNull(archivo.Entrar(local.Exequatur, "medico123"));
+        transporte.Administrador = true;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => GestionarCuentaCompartida.ActivarMedico(
+            archivo, cuentas, new(admin, "token-qa"), local, "medico123", default));
+        Assert.Equal(1, transporte.Altas);
+    }
+
+    internal sealed class ServicioActivacion : HttpMessageHandler
+    {
+        internal int Altas;
+        internal bool RechazarAlta;
+        internal bool Administrador;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage solicitud, CancellationToken cancelacion)
+        {
+            using var json = await solicitud.Content!.ReadFromJsonAsync<JsonDocument>(cancelacion);
+            var datos = json!.RootElement;
+            string usuario = datos.GetProperty("exequatur").GetString()!;
+            Assert.Equal("medico123", datos.GetProperty("clave").GetString());
+            if (datos.GetProperty("accion").GetString() == "entrar")
+            {
+                if (usuario == "QA")
+                    return new(HttpStatusCode.OK)
+                    {
+                        Content = JsonContent.Create(new InicioCompartido(new(usuario, "Administradora", true), "token-qa"))
+                    };
+                if (Altas == 0 && !Administrador) return new(HttpStatusCode.Unauthorized);
+                return new(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new InicioCompartido(new(usuario, "Médica", Administrador), "token-medica"))
+                };
+            }
+            Altas++;
+            Assert.Equal("token-qa", solicitud.Headers.Authorization?.Parameter);
+            if (RechazarAlta) return new(HttpStatusCode.Conflict);
+            Assert.Equal("123", datos.GetProperty("matricula").GetString());
+            Assert.Equal("Obstetricia", datos.GetProperty("especialidad").GetString());
+            return new(HttpStatusCode.Created);
+        }
+    }
+
     internal static CuentasCompartidas Crear(HttpMessageHandler servicio) => new(new HttpClient(servicio, false)
     {
         BaseAddress = new Uri("https://localhost/functions/v1/")
@@ -115,12 +192,60 @@ public sealed class CuentasEntrePuestos
 public sealed partial class Ventanas
 {
     [Fact]
-    public async Task CuentaCompartidaAbreLaBandejaSinNecesitarUnaCuentaLocal()
+    public Task ActivarCuentaMedicaSolicitaAmbasCredencialesYAbreUnaSesionCompartida()
+    {
+        return EnVentana(() =>
+        {
+            using var archivo = new Archivo(":memory:");
+            var (admin, medico) = AdministracionDeUsuarios.CrearCuentas(archivo);
+            archivo.EditarUsuario(admin, medico.Exequatur, medico.Exequatur, medico.Nombre, "123", "Obstetricia");
+            using var transporte = new CuentasEntrePuestos.ServicioActivacion();
+            using var cuentas = CuentasEntrePuestos.Crear(transporte);
+            using var acceso = new AccesoCompartido(cuentas, archivo);
+            acceso.Show();
+            acceso.Controls.Find("exequaturCompartido", true).Single().Text = medico.Exequatur;
+            var clave = acceso.Controls.Find("claveCompartida", true).Single();
+            var activar = Descendientes(acceso).OfType<Button>().Single(b => b.Text == "Activar mi cuenta médica anterior");
+            clave.Text = "incorrecta";
+            activar.PerformClick();
+            Assert.Contains(Descendientes(acceso).OfType<Label>(), etiqueta => etiqueta.Text.StartsWith("Escribe el usuario"));
+            Assert.Equal(0, transporte.Altas);
+
+            clave.Text = "medico123";
+            using var reloj = new System.Windows.Forms.Timer { Interval = 25 };
+            bool cancelar = true;
+            reloj.Tick += (_, _) =>
+            {
+                if (Application.OpenForms.OfType<AccesoCompartido>().FirstOrDefault(f => f != acceso && f.Visible) is not { } permiso)
+                    return;
+                reloj.Stop();
+                if (cancelar) permiso.Close();
+                else EscribirCuentaCompartida(permiso, "Autorizar", "medico123");
+            };
+            reloj.Start();
+            activar.PerformClick();
+            Assert.Contains(Descendientes(acceso).OfType<Label>(), etiqueta => etiqueta.Text.StartsWith("La activación requiere"));
+            Assert.Equal(0, transporte.Altas);
+
+            cancelar = false;
+            reloj.Start();
+            activar.PerformClick();
+            EsperarHasta(() => acceso.Sesion is not null);
+            Assert.False(acceso.Sesion!.Medico.Administrador);
+            Assert.Equal(medico.Exequatur, acceso.Sesion.Medico.Exequatur);
+            Assert.Equal(1, transporte.Altas);
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CuentaCompartidaAbreLaBandejaSinNecesitarUnaCuentaLocal(bool administrador)
     {
         await EnVentana(() =>
         {
             using var archivo = new Archivo(":memory:");
-            using var transporte = new CuentasEntrePuestos.Servicio();
+            using var transporte = new CuentasEntrePuestos.Servicio { Administrador = administrador };
             using var cuentas = CuentasEntrePuestos.Crear(transporte);
             int paso = 0;
             using var reloj = new System.Windows.Forms.Timer { Interval = 25 };
@@ -135,7 +260,7 @@ public sealed partial class Ventanas
                 else if (paso == 1 && Application.OpenForms.OfType<Historias>().FirstOrDefault(f => f.Visible) is { } historias)
                 {
                     paso++;
-                    Assert.Contains(Descendientes(historias).OfType<Button>(), boton => boton.Text == "Configuración");
+                    Assert.Equal(administrador, Descendientes(historias).OfType<Button>().Any(boton => boton.Text == "Configuración"));
                     Descendientes(historias).OfType<Button>().Single(b => b.Text == "Cambiar médico").PerformClick();
                 }
                 else if (paso == 2 && Application.OpenForms.OfType<AccesoCompartido>().FirstOrDefault(f => f.Visible) is { } siguiente)
@@ -152,28 +277,21 @@ public sealed partial class Ventanas
     }
 
     [Fact]
-    public async Task ElAccesoDeUnaPcAnteriorPuedeVolverAlFormularioLocal()
+    public Task LaPantallaPrincipalNoOfreceInicioLocalAunqueExistaUnaCuentaAnterior()
     {
-        await EnVentana(() =>
+        return EnVentana(() =>
         {
             using var archivo = new Archivo(":memory:");
-            archivo.Alta(null, "QA", "Administrador ficticio", "ficticia");
-            using var transporte = new CuentasEntrePuestos.Servicio();
+            archivo.Alta(null, "QA", "Administrador anterior", "ficticia");
+            using var transporte = new CuentasEntrePuestos.Servicio { Estado = HttpStatusCode.Unauthorized };
             using var cuentas = CuentasEntrePuestos.Crear(transporte);
-            using var reloj = new System.Windows.Forms.Timer { Interval = 25 };
-            bool vioAccesoLocal = false;
-            reloj.Tick += (_, _) =>
-            {
-                if (Application.OpenForms.OfType<AccesoCompartido>().FirstOrDefault(f => f.Visible) is { } inicio)
-                    Descendientes(inicio).OfType<Button>().Single(b => b.Text == "Usar una cuenta de esta PC").PerformClick();
-                if (Application.OpenForms.OfType<Cuenta>().FirstOrDefault(f => f.Visible) is not { } local) return;
-                vioAccesoLocal = true;
-                local.Close();
-            };
-            reloj.Start();
-            Program.IniciarCompartido(archivo, null, cuentas);
-            Assert.True(vioAccesoLocal);
-            Assert.Empty(transporte.Acciones);
+            using var acceso = new AccesoCompartido(cuentas, archivo);
+            acceso.Show();
+            Assert.DoesNotContain(Descendientes(acceso).OfType<Button>(), b =>
+                b.Text is "Usar una cuenta de esta PC" or "Crear administrador de esta PC");
+            EscribirCuentaCompartida(acceso, "Iniciar sesión", "ficticia");
+            EsperarHasta(() => Descendientes(acceso).OfType<Label>().Any(l => l.Text.StartsWith("Verifica el usuario")));
+            Assert.Null(acceso.Sesion);
         });
     }
 
@@ -192,10 +310,10 @@ public sealed partial class Ventanas
                 File.WriteAllText(vinculo, "codigo-ficticio");
                 using var acceso = new AccesoCompartido(cuentas, archivo, vinculo);
                 acceso.Show();
-                EscribirCuentaCompartida(acceso, "Vincular mi administrador local", "incorrecta");
+                EscribirCuentaCompartida(acceso, "Activar mi cuenta de administrador", "incorrecta");
                 Assert.Contains(Descendientes(acceso).OfType<Label>(), etiqueta => etiqueta.Text.Contains("credenciales del administrador de esta PC"));
                 Assert.Empty(transporte.Acciones);
-                EscribirCuentaCompartida(acceso, "Vincular mi administrador local", "ficticia");
+                EscribirCuentaCompartida(acceso, "Activar mi cuenta de administrador", "ficticia");
                 EsperarHasta(() => acceso.Sesion is not null);
                 Assert.True(acceso.Sesion!.Medico.Administrador);
                 Assert.False(File.Exists(vinculo));

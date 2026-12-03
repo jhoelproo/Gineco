@@ -11,9 +11,41 @@ internal sealed partial class Archivo
             CREATE TABLE IF NOT EXISTS medico_exequatur_anterior(
                 exequatur TEXT PRIMARY KEY COLLATE NOCASE,
                 titular TEXT NOT NULL COLLATE NOCASE REFERENCES medico(exequatur) ON UPDATE CASCADE);
+            CREATE TABLE IF NOT EXISTS profesional(usuario TEXT PRIMARY KEY COLLATE NOCASE REFERENCES medico(exequatur) ON UPDATE CASCADE,
+                matricula TEXT NOT NULL, especialidad TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS firma_profesional(historia INTEGER PRIMARY KEY REFERENCES atencion(id), matricula TEXT NOT NULL, especialidad TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS cuenta_medica_vinculada(
+                usuario TEXT PRIMARY KEY COLLATE NOCASE REFERENCES medico(exequatur) ON UPDATE CASCADE,
+                alias_compartido TEXT NOT NULL COLLATE NOCASE);
+            CREATE UNIQUE INDEX IF NOT EXISTS medico_administrador_unico ON medico(admin) WHERE admin=1 AND activo=1;
             CREATE INDEX IF NOT EXISTS medico_exequatur_titular ON medico_exequatur_anterior(titular);
             """, null);
         comando.ExecuteNonQuery();
+    }
+
+    internal void ConservarCuentaMedicaVinculada(Medico medico)
+    {
+        using var guardar = Comando("""
+            INSERT INTO cuenta_medica_vinculada(usuario,alias_compartido)
+            SELECT exequatur,exequatur FROM medico WHERE exequatur=$usuario AND activo=1 AND admin=0
+            ON CONFLICT(usuario) DO NOTHING
+            """, null, ("$usuario", medico.Exequatur));
+        guardar.ExecuteNonQuery();
+    }
+
+    internal Medico IncorporarNombresAnterioresLocales(Medico cuenta)
+    {
+        using var comando = Comando("""
+            SELECT anterior.exequatur
+            FROM cuenta_medica_vinculada vinculo
+            JOIN medico_exequatur_anterior anterior ON anterior.titular=vinculo.usuario
+            WHERE vinculo.alias_compartido=$usuario
+                OR instr($anteriores, '|' || hex(lower(vinculo.alias_compartido)) || '|') > 0
+            """, null, ("$usuario", cuenta.Exequatur), ("$anteriores", cuenta.ExequaturesAnteriores));
+        using var lector = comando.ExecuteReader();
+        var anteriores = new List<string>();
+        while (lector.Read()) anteriores.Add(lector.GetString(0));
+        return cuenta.ConExequaturesAnteriores(anteriores);
     }
 
     internal IReadOnlyList<Medico> ListarUsuarios(Medico administrador)
@@ -22,7 +54,7 @@ internal sealed partial class Archivo
         return UsuariosActivos();
     }
 
-    internal void EditarUsuario(Medico administrador, string actual, string nuevo, string nombre)
+    internal void EditarUsuario(Medico administrador, string actual, string nuevo, string nombre, string? matricula = null, string especialidad = "")
     {
         nuevo = nuevo.Trim();
         nombre = nombre.Trim();
@@ -30,12 +62,13 @@ internal sealed partial class Archivo
         using var transaccion = conexion.BeginTransaction();
         ExigirAdministradorLocal(administrador, transaccion);
         if (ExequaturReservado(nuevo, transaccion, actual))
-            throw new InvalidOperationException("El exequátur pertenece a otra cuenta.");
+            throw new InvalidOperationException("El usuario de acceso pertenece a otra cuenta.");
         ReservarExequaturAnterior(actual, nuevo, transaccion);
         using var comando = Comando("""
             UPDATE medico SET exequatur=$nuevo,nombre=$nombre WHERE exequatur=$actual AND activo=1
             """, transaccion, ("$nuevo", nuevo), ("$nombre", nombre), ("$actual", actual));
         ExigirCuentaActiva(comando.ExecuteNonQuery() == 1);
+        GuardarProfesional(nuevo, matricula, especialidad, transaccion);
         transaccion.Commit();
     }
 
@@ -47,6 +80,25 @@ internal sealed partial class Archivo
         ExigirAdministradorLocal(administrador, transaccion);
         ExigirCuentaActiva(ActualizarClave(exequatur, clave, transaccion));
         transaccion.Commit();
+    }
+
+    private void GuardarProfesional(string usuario, string? matricula, string especialidad, SqliteTransaction tx)
+    {
+        if (matricula is null) return;
+        if (string.IsNullOrWhiteSpace(matricula) || matricula.Length > 40 || especialidad.Length > 300)
+            throw new ArgumentException("Verifica el exequátur y la especialidad.");
+        using var guardar = Comando("""
+            INSERT INTO profesional VALUES($usuario,$matricula,$especialidad)
+            ON CONFLICT(usuario) DO UPDATE SET matricula=excluded.matricula,especialidad=excluded.especialidad
+            """, tx, ("$usuario", usuario), ("$matricula", matricula.Trim()), ("$especialidad", especialidad.Trim()));
+        guardar.ExecuteNonQuery();
+    }
+
+    private void GuardarFirma(long historia, Medico medico, SqliteTransaction tx)
+    {
+        using var guardar = Comando("INSERT OR REPLACE INTO firma_profesional VALUES($id,$matricula,$especialidad)",
+            tx, ("$id", historia), ("$matricula", medico.MatriculaVisible), ("$especialidad", medico.Especialidad));
+        guardar.ExecuteNonQuery();
     }
 
     private void ExigirAdministradorLocal(Medico usuario, SqliteTransaction? transaccion = null)

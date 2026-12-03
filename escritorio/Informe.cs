@@ -50,7 +50,7 @@ internal static class Informe
         AgregarBloque(pagina, atencion, "Signos vitales", ["ta", "temperatura", "fc", "fr"], ["pc", "spo2"]);
         AgregarBloque(pagina, atencion, "Pruebas y hallazgos", ["pruebas"], ["hallazgos"], ["sonografias"]);
         AgregarSeccion(pagina, "Diagnósticos", destacada: true);
-        AgregarTextoClinico(CrearCuerpo(pagina), atencion.Valor("diagnosticos"), destacado: true);
+        AgregarTextoClinico(CrearCuerpo(pagina), atencion.Valor("diagnosticos").ToUpperInvariant(), destacado: true);
         AgregarBloque(pagina, atencion, "Manejo en emergencia y disposición",
             ["manejo"], ["estatus"]);
         AgregarBloque(pagina, atencion, "Origen de la enfermedad", ["origen"]);
@@ -181,12 +181,12 @@ internal static class Informe
             }
             if (clave == "sexo")
             {
-                AgregarValor(fila, "Sexo", OpcionesClinicas.Femenino);
+                AgregarValor(fila, "Sexo", OpcionesClinicas.Femenino.ToUpperInvariant());
                 continue;
             }
             var signo = SignoVital.Buscar(clave);
             var valor = atencion.Valor(clave);
-            AgregarValor(fila, signo?.RotuloPdf ?? Etiquetas[clave], signo?.FormatoPdf(valor) ?? valor,
+            AgregarValor(fila, signo?.RotuloPdf ?? Etiquetas[clave], signo?.FormatoPdf(valor) ?? valor.ToUpperInvariant(),
                 destacado: Clinica.IdentificacionDestacada(clave));
         }
     }
@@ -218,8 +218,10 @@ internal static class Informe
         tabla.AddColumn(Unit.FromPoint(AnchoUtil.Point / 2));
         tabla.AddColumn(Unit.FromPoint(AnchoUtil.Point / 2));
         var fila = tabla.AddRow();
-        AgregarValor(fila.Cells[0].AddParagraph(), "Médico", atencion.Responsable.Nombre, destacado: true);
-        AgregarValor(fila.Cells[0].AddParagraph(), "Exequátur", atencion.Responsable.Exequatur, destacado: true);
+        AgregarValor(fila.Cells[0].AddParagraph(), "Médico", atencion.Responsable.Nombre.ToUpperInvariant(), destacado: true);
+        AgregarValor(fila.Cells[0].AddParagraph(), "Exequátur", atencion.Responsable.MatriculaVisible.ToUpperInvariant(), destacado: true);
+        if (atencion.Responsable.Especialidad.Length > 0)
+            AgregarValor(fila.Cells[0].Elements.OfType<Paragraph>().Last(), "   Especialidad", atencion.Responsable.Especialidad.ToUpperInvariant(), destacado: true);
         var medica = fila.Cells[0].AddParagraph("______________________________\nFirma y sello del médico");
         var paciente = fila.Cells[1].AddParagraph("______________________________\nFirma del paciente o familiar");
         medica.Format.SpaceBefore = Unit.FromPoint(11);
@@ -239,12 +241,12 @@ internal static class Informe
         {
             estudios = valor.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         }
-        AgregarValor(fila, Etiquetas[clave], string.Join(", ", estudios), destacado: true);
+        AgregarValor(fila, Etiquetas[clave], string.Join(", ", estudios).ToUpperInvariant(), destacado: true);
     }
 
     private static void AgregarValor(Paragraph campo, string etiqueta, string valor, bool destacado = false)
     {
-        campo.AddFormattedText(etiqueta + ": ", TextFormat.Bold).Color = Azul;
+        campo.AddFormattedText(etiqueta.ToUpperInvariant() + ": ", TextFormat.Bold).Color = Azul;
         AgregarTextoClinico(campo, valor, destacado);
     }
 
@@ -252,7 +254,7 @@ internal static class Informe
     {
         if (string.IsNullOrWhiteSpace(valor))
         {
-            campo.AddText("Sin registrar");
+            campo.AddText("SIN REGISTRAR");
             return;
         }
         var lineas = valor.ReplaceLineEndings("\n").Split('\n');

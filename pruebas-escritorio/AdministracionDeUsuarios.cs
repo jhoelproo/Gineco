@@ -8,6 +8,53 @@ namespace Gineco.Pruebas;
 public sealed class AdministracionDeUsuarios
 {
     [Fact]
+    public void DosProfesionalesConIgualMatriculaConservanAccesosYFirmasIndependientes()
+    {
+        using var archivo = new Archivo(":memory:");
+        var (admin, _) = CrearCuentas(archivo);
+        archivo.Alta(admin, "luz1", "Luz", "primera", "055", "Obstetricia");
+        archivo.Alta(admin, "luz2", "Luz", "segunda", "055", "Ginecología");
+        var titular = Assert.IsType<Medico>(archivo.Entrar("luz1", "Luz", "primera"));
+        var colega = Assert.IsType<Medico>(archivo.Entrar("luz2", "Luz", "segunda"));
+        Assert.Null(archivo.Entrar("luz1", "Luz", "segunda"));
+        Assert.Equal(titular.MatriculaVisible, colega.MatriculaVisible);
+        archivo.Guardar(titular, HistoriaDe(titular), null, "");
+        Assert.Empty(archivo.Listar(colega));
+        Assert.Throws<ArgumentException>(() => archivo.EditarUsuario(admin, "luz1", "nueva", "Luz", " ", "Otra"));
+        archivo.EditarUsuario(admin, "luz1", "nueva", "Luz", "999", "Otra");
+        var actual = Assert.IsType<Medico>(archivo.Entrar("nueva", "Luz", "primera"));
+        Assert.Equal("999", actual.MatriculaVisible);
+        var firma = Assert.Single(archivo.Listar(actual)).Responsable;
+        Assert.Equal("055", firma.MatriculaVisible);
+        Assert.Equal("Obstetricia", firma.Especialidad);
+    }
+
+    [Fact]
+    public void MoverLoteSoloOrganizaYRetirarLoteEsAtomico()
+    {
+        using var archivo = new Archivo(":memory:");
+        var (admin, medico) = CrearCuentas(archivo);
+        long uno = archivo.Guardar(medico, HistoriaDe(medico), null, "");
+        long dos = archivo.Guardar(medico, HistoriaDe(medico), null, "");
+        string[] claves = [$"h:{uno}", $"h:{dos}"];
+        Assert.Throws<InvalidOperationException>(() => archivo.MoverEnBandeja(medico, claves, EstadoConsulta.Impresa));
+        foreach (var estado in Enum.GetValues<EstadoConsulta>())
+        {
+            archivo.MoverEnBandeja(admin, claves, estado);
+            Assert.Equal(2, archivo.Carpetas().Count);
+            Assert.All(archivo.Carpetas().Values, valor => Assert.Equal(estado, valor));
+            Assert.All(archivo.Listar(medico), h => Assert.False(h.Impresa || h.Finalizada));
+        }
+        archivo.MoverEnBandeja(admin, claves, null);
+        Assert.Empty(archivo.Carpetas());
+        Assert.Throws<ArgumentException>(() => archivo.RetirarSeleccionadas(admin, [(uno, null), (null, null)]));
+        Assert.Equal(2, archivo.Listar(medico).Count);
+        Assert.Throws<InvalidOperationException>(() => archivo.RetirarSeleccionadas(medico, [(uno, null)]));
+        archivo.RetirarSeleccionadas(admin, [(uno, null), (dos, null)]);
+        Assert.Empty(archivo.Listar(medico));
+    }
+
+    [Fact]
     public void RenombrarConservaLasHistoriasYReservaLosExequaturesHastaVolverAlAnterior()
     {
         var ruta = Path.GetTempFileName();
@@ -277,10 +324,10 @@ public sealed partial class Ventanas
         guardar.PerformClick();
         Assert.Contains(Descendientes(ventana).OfType<Label>(), etiqueta => etiqueta.Text.StartsWith("Completa el nombre"));
         textos["Nombre"].Text = "Médica actualizada";
-        textos["Exequátur"].Text = "AD";
+        textos["Usuario de acceso"].Text = "AD";
         guardar.PerformClick();
         Assert.Contains(Descendientes(ventana).OfType<Label>(), etiqueta => etiqueta.Text.Contains("pertenece a otra cuenta"));
-        textos["Exequátur"].Text = "MED-02";
+        textos["Usuario de acceso"].Text = "MED-02";
         guardar.PerformClick();
         Assert.Contains(Descendientes(ventana).OfType<Label>(), etiqueta => etiqueta.Text.Contains("Datos de la cuenta actualizados"));
         textos["Nueva contraseña"].Text = "nueva123";

@@ -6,10 +6,12 @@ namespace Gineco;
 
 internal sealed record UsuarioCompartido(string Exequatur, string Nombre, bool Administrador)
 {
+    public string? Matricula { get; init; }
+    public string Especialidad { get; init; } = "";
     public string[]? ExequaturesAnteriores { get; init; }
 
     internal Medico ComoMedico() =>
-        new Medico(Exequatur, Nombre, Administrador).ConExequaturesAnteriores(ExequaturesAnteriores ?? []);
+        new Medico(Exequatur, Nombre, Administrador) { Matricula = Matricula, Especialidad = Especialidad }.ConExequaturesAnteriores(ExequaturesAnteriores ?? []);
 }
 internal sealed record InicioCompartido(UsuarioCompartido Medico, string Token);
 internal sealed record SesionCompartida(Medico Medico, string Token);
@@ -44,10 +46,10 @@ internal sealed class CuentasCompartidas(HttpClient cliente) : IDisposable
     }
 
     internal Task Vincular(Medico admin, string clave, string codigo, CancellationToken cancelacion) =>
-        Ejecutar(new { accion = "vincular", exequatur = admin.Exequatur, nombre = admin.Nombre, clave, codigo }, null, cancelacion);
+        Ejecutar(new { accion = "vincular", matricula = admin.Matricula, especialidad = admin.Especialidad, exequatur = admin.Exequatur, nombre = admin.Nombre, clave, codigo }, null, cancelacion);
 
-    internal Task Registrar(string exequatur, string nombre, string clave, SesionCompartida admin, CancellationToken cancelacion) =>
-        Ejecutar(new { accion = "registrar", exequatur, nombre, clave }, admin.Token, cancelacion);
+    internal Task Registrar(string exequatur, string nombre, string clave, SesionCompartida admin, CancellationToken cancelacion, string? matricula = null, string especialidad = "") =>
+        Ejecutar(new { matricula, especialidad, accion = "registrar", exequatur, nombre, clave }, admin.Token, cancelacion);
 
     internal Task Restablecer(string exequatur, string clave, SesionCompartida admin, CancellationToken cancelacion) =>
         Ejecutar(new { accion = "restablecer", exequatur, clave }, admin.Token, cancelacion);
@@ -59,11 +61,11 @@ internal sealed class CuentasCompartidas(HttpClient cliente) : IDisposable
         var listado = await respuesta.Content.ReadFromJsonAsync<ListadoCuentas>(cancelacion);
         if (listado?.Usuarios is not { } usuarios)
             throw new InvalidDataException("El servicio de cuentas devolvió un listado incompleto.");
-        return usuarios.Select(usuario => new Medico(usuario.Exequatur, usuario.Nombre, usuario.Administrador)).ToArray();
+        return usuarios.Select(usuario => usuario.ComoMedico()).ToArray();
     }
 
-    internal Task EditarDatos(string actual, string exequatur, string nombre, SesionCompartida admin, CancellationToken cancelacion) =>
-        Ejecutar(new { accion = "editar", actual, exequatur, nombre }, admin.Token, cancelacion);
+    internal Task EditarDatos(string actual, string exequatur, string nombre, SesionCompartida admin, CancellationToken cancelacion, string? matricula = null, string especialidad = "") =>
+        Ejecutar(new { matricula, especialidad, accion = "editar", actual, exequatur, nombre }, admin.Token, cancelacion);
 
     private async Task Ejecutar(object datos, string? token, CancellationToken cancelacion)
     {
@@ -86,7 +88,7 @@ internal sealed class CuentasCompartidas(HttpClient cliente) : IDisposable
             HttpStatusCode.BadRequest => "Verifica los datos y la contraseña.",
             HttpStatusCode.Forbidden => "Verifica la autorización del administrador.",
             HttpStatusCode.NotFound => "La cuenta o el servicio compartido no está disponible.",
-            HttpStatusCode.Conflict => "El exequátur ya está registrado o la contraseña no cumple los requisitos del servicio.",
+            HttpStatusCode.Conflict => "El usuario de acceso ya está registrado o la contraseña no cumple los requisitos del servicio.",
             HttpStatusCode.TooManyRequests => "Hubo varios intentos. Espera un momento y vuelve a probar.",
             _ => "El servicio de cuentas no está disponible. Vuelve a intentarlo."
         });

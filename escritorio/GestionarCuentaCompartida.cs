@@ -10,8 +10,21 @@ internal static class GestionarCuentaCompartida
         if (autorizacion is null) return false;
         using var cuenta = new Cuenta("Registrar cuenta compartida");
         if (cuenta.ShowDialog(origen) != DialogResult.OK) return false;
-        await cuentas.Registrar(cuenta.Exequatur, cuenta.Nombre, cuenta.Clave, autorizacion, cancelacion);
+        await cuentas.Registrar(cuenta.Exequatur, cuenta.Nombre, cuenta.Clave, autorizacion, cancelacion, cuenta.Matricula, cuenta.Especialidad);
         return true;
+    }
+
+    internal static async Task ActivarMedico(Archivo archivo, CuentasCompartidas cuentas, SesionCompartida autorizacion,
+        Medico medico, string clave, CancellationToken cancelacion)
+    {
+        if (!autorizacion.Medico.Administrador || medico.Administrador)
+            throw new InvalidOperationException("La activación requiere una cuenta médica y autorización de un administrador.");
+        var existente = await cuentas.Entrar(medico.Exequatur, clave, cancelacion);
+        if (existente?.Medico.Administrador == true)
+            throw new InvalidOperationException("El usuario ya corresponde a una cuenta de administrador.");
+        if (existente is null)
+            await cuentas.Registrar(medico.Exequatur, medico.Nombre, clave, autorizacion, cancelacion, medico.MatriculaVisible, medico.Especialidad);
+        archivo.ConservarCuentaMedicaVinculada(medico);
     }
 
     internal static bool Recuperar(Form origen, CuentasCompartidas cuentas, string exequatur)
@@ -48,7 +61,7 @@ internal sealed class RecuperarCuentaCompartida : Form
         objetivo.Text = exequatur;
         var panel = Estilo.Columna();
         panel.Padding = new Padding(24, 10, 24, 18);
-        Estilo.Campo(panel, "Exequátur de la cuenta", objetivo);
+        Estilo.Campo(panel, "Usuario de acceso", objetivo);
         Estilo.Campo(panel, "Nueva contraseña", nueva);
         Estilo.Campo(panel, "Confirma la nueva contraseña", confirmacion);
         var guardar = Estilo.Boton("Restablecer", Estilo.Principal);

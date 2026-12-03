@@ -144,7 +144,7 @@ internal sealed partial class Editor
     {
         if (campos[clave].Text.Trim().Length > 0 || valor.Length == 0) return;
         campos[clave].Text = valor;
-        valoresImportados[clave] = valor;
+        valoresImportados[clave] = campos[clave].Text;
     }
 
     private void LimpiarImportacion(string editado)

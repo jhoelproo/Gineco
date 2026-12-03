@@ -15,8 +15,9 @@ public sealed partial class Ventanas
             editor.Show();
             editor.Controls.Find("nombre", true).Single().Text = "Paciente ficticia";
             var (casillas, otras, detalle) = AbrirSonografias(editor);
-            Assert.Equal(new[] { "Sonografía obstétrica", "Sonografía transvaginal", "Sonografía abdominal" },
+            Assert.Equal(new[] { "Sonografía obstétrica", "Sonografía transvaginal", "Sonografía abdominal" }.Select(texto => texto.ToUpperInvariant()),
                 casillas.Select(casilla => casilla.Text));
+            Assert.All(casillas, casilla => Assert.True(casilla.Font.Bold));
             Assert.All(casillas, casilla => Assert.False(casilla.Checked));
             Assert.False(detalle.Visible);
 
@@ -27,7 +28,7 @@ public sealed partial class Ventanas
             otras.Checked = false;
             Assert.False(detalle.Visible);
             otras.Checked = true;
-            Assert.Equal("Sonografía de pelvis", detalle.Text);
+            Assert.Equal("SONOGRAFÍA DE PELVIS", detalle.Text);
 
             var perfil = Assert.IsType<ComboBox>(editor.Controls.Find("perfilHistoria", true).Single());
             perfil.SelectedIndex = 0;
@@ -35,7 +36,7 @@ public sealed partial class Ventanas
             Capturar(editor, "sonografias");
             Descendientes(editor).OfType<Button>().Single(boton => boton.Text == "Guardar borrador").PerformClick();
             var guardada = Assert.Single(archivo.Listar(medico));
-            Assert.Equal("Sonografía obstétrica\nSonografía transvaginal\nSonografía abdominal\nSonografía de pelvis",
+            Assert.Equal("Sonografía obstétrica\nSonografía transvaginal\nSonografía abdominal\nSONOGRAFÍA DE PELVIS",
                 guardada.Valor("sonografias"));
             Assert.Equal(guardada.Valor("sonografias"), archivo.PrepararExportacion(guardada).Atencion.Valor("sonografias"));
 
@@ -45,7 +46,7 @@ public sealed partial class Ventanas
             Assert.All(restauradas, casilla => Assert.True(casilla.Checked));
             Assert.True(otrasRestauradas.Checked);
             Assert.True(detalleRestaurado.Visible);
-            Assert.Equal("Sonografía de pelvis", detalleRestaurado.Text);
+            Assert.Equal("SONOGRAFÍA DE PELVIS", detalleRestaurado.Text);
         });
     }
 
@@ -92,10 +93,10 @@ public sealed partial class Ventanas
             editor.Show();
             var (casillas, otras, detalle) = AbrirSonografias(editor);
 
-            Assert.Equal("Sonografía transvaginal", Assert.Single(casillas, casilla => casilla.Checked).Text);
+            Assert.Equal("SONOGRAFÍA TRANSVAGINAL", Assert.Single(casillas, casilla => casilla.Checked).Text);
             Assert.True(otras.Checked);
             Assert.True(detalle.Visible);
-            Assert.Equal("Sonografía de pelvis, control", detalle.Text);
+            Assert.Equal("SONOGRAFÍA DE PELVIS, CONTROL", detalle.Text);
         });
     }
 

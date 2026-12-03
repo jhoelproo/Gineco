@@ -408,3 +408,36 @@ Deno.test("Una sesión vencida o un alta duplicada no da acceso nuevo", async ()
   );
   igual((await llamar(datos, pedir, "token-qa")).status, 409);
 });
+Deno.test("El perfil profesional valida la matrícula y la especialidad antes de editar", async () => {
+  const datos = {
+    accion: "editar",
+    actual: "med-001",
+    exequatur: "Med-001",
+    nombre: "Médica",
+    matricula: "055",
+    especialidad: " Obstetricia ",
+  };
+  let ediciones = 0;
+  const pedir: typeof fetch = (ruta, opciones) => {
+    if (String(ruta).endsWith("/auth/v1/user")) {
+      return Promise.resolve(
+        Response.json({ app_metadata: { gineco: administrador } }),
+      );
+    }
+    igual(String(ruta).endsWith("gineco_editar_profesional"), true);
+    const cuerpo = JSON.parse(String(opciones?.body));
+    igual(cuerpo.matricula, "055");
+    igual(cuerpo.especialidad, "Obstetricia");
+    ediciones++;
+    return Promise.resolve(Response.json(200));
+  };
+  for (
+    const cambio of [{ matricula: " " }, { especialidad: 42 }, {
+      especialidad: "s".repeat(301),
+    }]
+  ) {
+    igual((await llamar({ ...datos, ...cambio }, pedir, "qa")).status, 400);
+  }
+  igual((await llamar(datos, pedir, "qa")).status, 200);
+  igual(ediciones, 1);
+});

@@ -66,7 +66,7 @@ internal static class Perfiles
     }
 
     private static string Normalizar(string clave, string texto) => clave == "pruebas"
-        ? CatalogoEstudios.Laboratorio.Leer(texto).Guardar() : texto.Trim().ReplaceLineEndings("\n");
+        ? CatalogoEstudios.Laboratorio.Leer(texto).Guardar() : texto.Trim().ReplaceLineEndings("\n").ToUpperInvariant();
 }
 
 internal sealed record Correccion(string Incorrecta, string Correcta);
@@ -120,6 +120,8 @@ internal static class Ortografia
                     if (!sugerencias.TryGetValue(palabra, out corregida))
                         sugerencias[palabra] = corregida = corregir(palabra);
                 }
+                if (corregida is null && corregir is not null && clave == "diagnosticos")
+                    corregida = OrtografiaAutomatica.SugerirTermino(palabra);
                 if (corregida is null) return palabra;
                 string salida = ConMayusculas(coincidencia.Value, corregida);
                 cambios.Add($"{coincidencia.Value} → {salida}");

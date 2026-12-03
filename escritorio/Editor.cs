@@ -411,6 +411,7 @@ internal sealed partial class Editor : Form
         var entrada = new TextBox
         {
             Name = clave,
+            CharacterCasing = CharacterCasing.Upper,
             Text = valoresIniciales.GetValueOrDefault(clave, ""),
             Width = 185,
             Multiline = larga,
@@ -475,7 +476,7 @@ internal sealed partial class Editor : Form
     private Dictionary<string, string> LeerDatos(bool exigirNombre = true, bool validarSignos = true)
     {
         var datos = new Dictionary<string, string>(valoresIniciales);
-        foreach (var (clave, campo) in campos) datos[clave] = campo.Text.Trim();
+        foreach (var (clave, campo) in campos) datos[clave] = campo.Text.Trim().ToUpperInvariant();
         foreach (var (clave, seleccion) in selecciones) datos[clave] = seleccion.Valor;
         if (datos["alergias"] != "Sí") datos["detalle_alergias"] = "";
         datos["pruebas"] = laboratorios.Valor();

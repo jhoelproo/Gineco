@@ -15,11 +15,43 @@ internal sealed partial class Historias
         AgregarOpcionDeHistoria(exportar);
         menuHistoria.Items.Add(new ToolStripSeparator());
         AgregarOpcionDeHistoria(retirar);
+        lista.MultiSelect = usuario.Administrador;
+        if (usuario.Administrador)
+        {
+            int inicio = -1;
+            lista.CellMouseDown += (_, e) =>
+            {
+                if (e.Button == MouseButtons.Left) inicio = e.RowIndex;
+            };
+            lista.MouseUp += (_, _) => inicio = -1;
+            lista.MouseCaptureChanged += (_, _) => { if (!lista.Capture) inicio = -1; };
+            lista.CellMouseEnter += (_, e) =>
+            {
+                if (inicio < 0 || e.RowIndex < 0) return;
+                foreach (DataGridViewRow fila in lista.Rows)
+                    fila.Selected = fila.Index >= Math.Min(inicio, e.RowIndex) && fila.Index <= Math.Max(inicio, e.RowIndex);
+            };
+            var mover = new ToolStripMenuItem("Mover al listado");
+            foreach (var (nombre, estado) in new (string, EstadoConsulta?)[] {
+                ("Pendientes", EstadoConsulta.Pendiente), ("En atención", EstadoConsulta.EnAtencion),
+                ("Finalizadas", EstadoConsulta.Finalizada), ("Enviadas a impresión", EstadoConsulta.Impresa), ("Según estado clínico", null) })
+                mover.DropDownItems.Add(nombre, null, (_, _) => MoverSeleccion(estado));
+            menuHistoria.Items.Add(mover);
+        }
 
         lista.CellContextMenuStripNeeded += (_, evento) => evento.ContextMenuStrip = evento.RowIndex >= 0 ? menuHistoria : null;
         lista.CellMouseDown += SeleccionarFilaConClicDerecho;
         menuHistoria.Opening += (_, _) => ActualizarAcciones();
         Disposed += (_, _) => menuHistoria.Dispose();
+    }
+
+    private FilaHistoria[] FilasSeleccionadas() => lista.SelectedRows.Cast<DataGridViewRow>()
+        .Select(fila => fila.DataBoundItem).OfType<FilaHistoria>().ToArray();
+
+    private void MoverSeleccion(EstadoConsulta? estado)
+    {
+        archivo.MoverEnBandeja(usuario, FilasSeleccionadas().Select(fila => fila.Clave), estado);
+        Recargar();
     }
 
     private void AgregarOpcionDeHistoria(Button boton)
@@ -33,6 +65,8 @@ internal sealed partial class Historias
     private void SeleccionarFilaConClicDerecho(object? remitente, DataGridViewCellMouseEventArgs evento)
     {
         if (evento.Button != MouseButtons.Right || evento.RowIndex < 0) return;
+        if (lista.Rows[evento.RowIndex].Selected) return;
+        lista.ClearSelection();
         lista.CurrentCell = lista.Rows[evento.RowIndex].Cells[Math.Max(0, evento.ColumnIndex)];
     }
 
@@ -144,6 +178,9 @@ internal sealed partial class Historias
 
     private sealed record FilaHistoria(Atencion? Atencion, FilaAdmision? Admision)
     {
+        internal string Clave => Admision is null ? $"h:{Atencion!.Id}" : $"d:{Admision.Id}";
+        internal EstadoConsulta? Carpeta { get; init; }
+        internal EstadoConsulta Listado => Carpeta ?? Situacion;
         public string Nombre => Atencion?.Nombre ?? Admision!.Nombre;
         public string Cedula => Atencion?.Valor("cedula") ?? Admision!.Cedula;
         public string Fecha => Clinica.FechaPresentada(Admision?.Llegada ?? Atencion!.Fecha);
@@ -167,13 +204,15 @@ internal sealed partial class Historias
         var vinculadas = admisiones.Where(a => a.Historia.HasValue).ToDictionary(a => a.Historia!.Value);
         filasBandeja = admisiones.Where(a => !a.Historia.HasValue).Select(a => new FilaHistoria(null, a))
             .Concat(atenciones.Select(a => new FilaHistoria(a, vinculadas.GetValueOrDefault(a.Id)))).ToList();
+        var carpetas = archivo.Carpetas();
+        filasBandeja = filasBandeja.Select(fila => carpetas.TryGetValue(fila.Clave, out var carpeta) ? fila with { Carpeta = carpeta } : fila).ToList();
         ActualizarContadores();
         Filtrar();
     }
 
     private void ActualizarContadores()
     {
-        var cantidades = filasBandeja.CountBy(fila => fila.Situacion).ToDictionary();
+        var cantidades = filasBandeja.CountBy(fila => fila.Listado).ToDictionary();
         foreach (var (estado, nombre, boton) in filtros)
         {
             int cantidad = estado is { } situacion ? cantidades.GetValueOrDefault(situacion) : filasBandeja.Count;
@@ -185,15 +224,19 @@ internal sealed partial class Historias
     {
         menuHistoria.Close();
         var elegida = Seleccion;
+        var seleccionadas = FilasSeleccionadas().Select(fila => fila.Clave).ToHashSet();
         var consulta = buscar.Text.Trim();
         string cedula = consulta.Replace("-", "").Replace(" ", "");
         var visibles = filasBandeja
-            .Where(fila => estadoSeleccionado is null || fila.Situacion == estadoSeleccionado)
+            .Where(fila => estadoSeleccionado is null || fila.Listado == estadoSeleccionado)
             .Where(fila => fila.Nombre.Contains(consulta, StringComparison.CurrentCultureIgnoreCase)
                 || (cedula.Length > 0 && fila.Cedula.Contains(cedula, StringComparison.Ordinal)))
             .ToList();
         lista.DataSource = visibles;
         RestaurarSeleccion(visibles, elegida);
+        if (seleccionadas.Count > 1)
+            foreach (DataGridViewRow fila in lista.Rows)
+                fila.Selected = fila.DataBoundItem is FilaHistoria historia && seleccionadas.Contains(historia.Clave);
         bool ampliar = visibles.Count == 0 && consulta.Length > 0 && estadoSeleccionado is not null;
         buscarEnTodas.Visible = ampliar;
         string resumen = ampliar

@@ -19,7 +19,7 @@ internal sealed class RecuperarCuenta : Form
         administrador.DisplayMember = nameof(Medico.Nombre);
         var panel = Estilo.Columna();
         panel.Padding = new Padding(24, 10, 24, 18);
-        Estilo.Campo(panel, "Exequátur de la cuenta", objetivo);
+        Estilo.Campo(panel, "Usuario de acceso", objetivo);
         Estilo.Campo(panel, "Administrador que autoriza", administrador);
         Estilo.Campo(panel, "Contraseña del administrador", claveAdministrador);
         Estilo.Campo(panel, $"Nueva contraseña (mínimo {Archivo.MinimoClave} caracteres)", nueva);

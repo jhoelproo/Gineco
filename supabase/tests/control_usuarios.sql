@@ -63,4 +63,22 @@ begin
     end if;
 end $$;
 
+do $$
+declare usuario text;
+begin
+    foreach usuario in array array['med-001','med-002'] loop
+        if public.gineco_editar_profesional(usuario,usuario,usuario,'Médica','055','Obstetricia') <> 200 then
+            raise exception 'No se pudo actualizar el perfil %', usuario;
+        end if;
+        if public.gineco_datos_cuenta(public.gineco_alias_cuenta(usuario,false))->>'matricula' is distinct from '055'
+            or public.gineco_datos_cuenta(public.gineco_alias_cuenta(usuario,false))->>'especialidad' is distinct from 'Obstetricia' then
+            raise exception 'Las cuentas individuales deben aceptar una matrícula compartida';
+        end if;
+    end loop;
+    if public.gineco_editar_profesional('med-001','med-001','med-001','Nombre','','Otra') <> 400
+        or has_function_privilege('authenticated','public.gineco_editar_profesional(text,text,text,text,text,text)','EXECUTE') then
+        raise exception 'Validación o permisos del perfil profesional incorrectos';
+    end if;
+end $$;
+
 rollback;

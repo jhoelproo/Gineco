@@ -132,7 +132,7 @@ public sealed partial class Ventanas
             using var recuperar = new RecuperarCuenta(archivo, "M-002");
             recuperar.Show();
             var campos = Descendientes(recuperar).OfType<TextBox>().ToArray();
-            Assert.Contains(campos, campo => campo.AccessibleName == "Exequátur de la cuenta" && campo.Text == "M-002");
+            Assert.Contains(campos, campo => campo.AccessibleName == "Usuario de acceso" && campo.Text == "M-002");
             Assert.Contains(Descendientes(recuperar).OfType<Label>(), titulo => titulo.Visible && titulo.Text == "Restablecer contraseña");
             Capturar(recuperar, "recuperar-cuenta");
         });

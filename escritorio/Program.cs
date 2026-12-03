@@ -32,7 +32,6 @@ internal static class Program
         {
             using var acceso = new AccesoCompartido(cuentas, archivo, vinculo);
             acceso.ShowDialog();
-            if (acceso.UsarCuentaLocal) { Iniciar(archivo, actualizaciones, conectar); return; }
             if (acceso.Sesion is not { } sesion) return;
             archivo.EstablecerSesionCompartida(sesion.Medico);
             try
@@ -51,13 +50,13 @@ internal static class Program
         {
             using var alta = new Cuenta("Crear administrador");
             if (alta.ShowDialog() != DialogResult.OK) return;
-            archivo.Alta(null, alta.Exequatur, alta.Nombre, alta.Clave);
+            archivo.Alta(null, alta.Exequatur, alta.Nombre, alta.Clave, alta.Matricula, alta.Especialidad);
         }
         while (true)
         {
             using var acceso = new Cuenta("Iniciar sesión", archivo);
             if (acceso.ShowDialog() != DialogResult.OK) return;
-            var usuario = archivo.Entrar(acceso.Exequatur, acceso.Nombre, acceso.Clave);
+            var usuario = archivo.Entrar(acceso.Exequatur, acceso.Clave);
             if (usuario is not null)
             {
                 using var historias = new Historias(archivo, usuario, conectar, actualizaciones: actualizaciones);
@@ -65,7 +64,7 @@ internal static class Program
                 if (!historias.CambioDeMedico) return;
                 continue;
             }
-            MessageBox.Show("El nombre, exequátur o contraseña no coincide.", Clinica.Titulo);
+            MessageBox.Show("Verifica el usuario de acceso y la contraseña.", Clinica.Titulo);
         }
     }
 }
@@ -75,9 +74,12 @@ internal sealed class Cuenta : Form
     private readonly TextBox exequatur = new() { MaxLength = 40, Width = 320 };
     private readonly TextBox nombre = new() { MaxLength = 300, Width = 320 };
     private readonly TextBox clave = new() { UseSystemPasswordChar = true, Width = 320 };
-    private List<Medico> sugerenciasActivas = [];
     internal string Exequatur => exequatur.Text.Trim();
     internal string Nombre => nombre.Text.Trim();
+    private readonly TextBox matricula = new() { Width = 320, MaxLength = 40 };
+    private readonly TextBox especialidad = new() { Width = 320, MaxLength = 300 };
+    internal string Matricula => matricula.Text.Trim();
+    internal string Especialidad => especialidad.Text.Trim();
     internal string Clave => clave.Text;
 
     internal Cuenta(string titulo, Archivo? archivo = null)
@@ -86,29 +88,27 @@ internal sealed class Cuenta : Form
         Text = titulo;
         StartPosition = FormStartPosition.CenterParent;
         ClientSize = new Size(445, 470);
+        matricula.Name = "matriculaProfesional";
         nombre.Name = "nombreCuenta";
         exequatur.Name = "exequaturCuenta";
         clave.Name = "claveCuenta";
         var campos = Estilo.Columna();
         campos.Padding = new Padding(24, 10, 24, 18);
-        FlowLayoutPanel? navegacion = archivo is null ? null : CrearNavegacion(archivo);
-        if (navegacion is not null) campos.Controls.Add(navegacion);
-        Estilo.Campo(campos, "Nombre completo", nombre);
-        Estilo.Campo(campos, "Exequátur", exequatur);
+        if (archivo is not null) campos.Controls.Add(CrearNavegacion(archivo));
+        Estilo.Campo(campos, "Usuario de acceso", exequatur);
+        if (archivo is null)
+        {
+            Estilo.Campo(campos, "Nombre completo", nombre);
+            Estilo.Campo(campos, "Exequátur", matricula);
+            Estilo.Campo(campos, "Especialidad", especialidad);
+        }
         Estilo.Campo(campos, "Contraseña", clave);
         var aceptar = Estilo.Boton(archivo is null ? "Guardar cuenta" : "Continuar", Estilo.Principal);
-        aceptar.Click += (_, _) =>
-        {
-            if (Nombre.Length > 0 && Exequatur.Length > 0 && Clave.Length >= Archivo.MinimoClave)
-                DialogResult = DialogResult.OK;
-            else MessageBox.Show(this, $"Completa los campos. La contraseña debe tener al menos {Archivo.MinimoClave} caracteres.");
-        };
+        aceptar.Click += (_, _) => ValidarAcceso(archivo is not null);
         campos.Controls.Add(aceptar);
         if (archivo is not null)
         {
             ConfigurarSugerencias(archivo.UsuariosActivos());
-            nombre.Validated += (_, _) => CompletarExequatur();
-            exequatur.Validated += (_, _) => CompletarNombre();
             var recuperar = Estilo.Boton("Olvidé mi contraseña");
             recuperar.Click += (_, _) =>
             {
@@ -118,9 +118,16 @@ internal sealed class Cuenta : Form
             campos.Controls.Add(recuperar);
         }
         AcceptButton = aceptar;
-        Shown += (_, _) => nombre.Focus();
+        Shown += (_, _) => (archivo is null ? nombre : exequatur).Focus();
         Controls.Add(campos);
-        Controls.Add(Estilo.Encabezado(titulo, archivo is null ? "Registra el exequátur del médico." : "Emergencia ginecológica"));
+        Controls.Add(Estilo.Encabezado(titulo, archivo is null ? "Registra el acceso y los datos profesionales del médico." : "Emergencia ginecológica"));
+    }
+
+    private void ValidarAcceso(bool inicioSesion)
+    {
+        if ((inicioSesion || (Matricula.Length > 0 && Nombre.Length > 0)) && Exequatur.Length > 0 && Clave.Length >= Archivo.MinimoClave)
+            DialogResult = DialogResult.OK;
+        else MessageBox.Show(this, $"Completa los campos. La contraseña debe tener al menos {Archivo.MinimoClave} caracteres.");
     }
 
     private FlowLayoutPanel CrearNavegacion(Archivo archivo)
@@ -135,7 +142,7 @@ internal sealed class Cuenta : Form
             ConfigurarSugerencias(archivo.UsuariosActivos());
             clave.Clear();
             MessageBox.Show(this, "Cuenta registrada. Ya puedes iniciar sesión.");
-            nombre.Focus();
+            exequatur.Focus();
         };
         opciones.Controls.Add(registro);
         return opciones;
@@ -143,23 +150,7 @@ internal sealed class Cuenta : Form
 
     private void ConfigurarSugerencias(List<Medico> usuarios)
     {
-        sugerenciasActivas = usuarios;
-        Sugerir(nombre, usuarios.Select(usuario => usuario.Nombre).Distinct(StringComparer.OrdinalIgnoreCase));
         Sugerir(exequatur, usuarios.Select(usuario => usuario.Exequatur));
-    }
-
-    private void CompletarExequatur()
-    {
-        var coincidencias = sugerenciasActivas.Where(usuario =>
-            string.Equals(usuario.Nombre, Nombre, StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
-        if (coincidencias.Count == 1) exequatur.Text = coincidencias[0].Exequatur;
-    }
-
-    private void CompletarNombre()
-    {
-        var usuario = sugerenciasActivas.FirstOrDefault(cuenta =>
-            string.Equals(cuenta.Exequatur, Exequatur, StringComparison.OrdinalIgnoreCase));
-        if (usuario is not null) nombre.Text = usuario.Nombre;
     }
 
     private static void Sugerir(TextBox campo, IEnumerable<string> opciones)
@@ -302,9 +293,10 @@ internal sealed partial class Historias : Form
 
     private void ActualizarAcciones()
     {
-        abrir.Enabled = Seleccion is { } fila && fila.Admision?.SoloRemota != true;
-        exportar.Enabled = Seleccion?.Atencion is not null;
-        imprimir.Enabled = Seleccion?.Atencion?.Finalizada == true;
+        bool individual = lista.SelectedRows.Count == 1;
+        abrir.Enabled = individual && Seleccion is { } fila && fila.Admision?.SoloRemota != true;
+        exportar.Enabled = individual && Seleccion?.Atencion is not null;
+        imprimir.Enabled = individual && Seleccion?.Atencion?.Finalizada == true;
         retirar.Enabled = Seleccion is not null;
     }
 
@@ -324,16 +316,24 @@ internal sealed partial class Historias : Form
 
     private void RetirarSeleccion()
     {
-        if (Seleccion is not { } fila) return;
-        if (MessageBox.Show(this, $"¿Quitar a {fila.Nombre} del listado de Ginecología? La historia y su registro de auditoría se conservan.",
+        var filas = FilasSeleccionadas();
+        if (filas.Length == 0) return;
+        string objetivo = filas.Length == 1 ? filas[0].Nombre : $"las {filas.Length} atenciones seleccionadas";
+        if (MessageBox.Show(this, $"¿Retirar {objetivo} del listado? Se conservará el historial clínico.",
             "Eliminar del listado", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
         try
         {
-            if (AutorizarYRetirar(fila)) Recargar();
+            if (!usuario.Administrador)
+            {
+                if (filas.Length == 1 && AutorizarYRetirar(filas[0])) Recargar();
+                return;
+            }
+            archivo.RetirarSeleccionadas(usuario, filas.Select(fila => (fila.Atencion?.Id, fila.Admision?.Id)));
+            Recargar();
         }
         catch (Exception error) when (error is SqliteException or InvalidOperationException or ArgumentException)
         {
-            MessageBox.Show(this, "No se pudo retirar la atención. Comprueba que siga en el listado.", Text);
+            MessageBox.Show(this, "No se pudo retirar la selección. Actualiza el listado y vuelve a intentarlo.", Text);
         }
     }
 
@@ -416,8 +416,8 @@ internal sealed partial class Historias : Form
     {
         using var alta = new Cuenta("Alta de médico");
         if (alta.ShowDialog(this) != DialogResult.OK) return;
-        try { archivo.Alta(usuario, alta.Exequatur, alta.Nombre, alta.Clave); }
-        catch (SqliteException) { MessageBox.Show(this, "No se pudo crear la cuenta. Verifica si el exequátur ya existe."); }
+        try { archivo.Alta(usuario, alta.Exequatur, alta.Nombre, alta.Clave, alta.Matricula, alta.Especialidad); }
+        catch (SqliteException) { MessageBox.Show(this, "No se pudo crear la cuenta. Verifica si el usuario ya existe."); }
         catch (InvalidOperationException error) { MessageBox.Show(this, error.Message); }
     }
 

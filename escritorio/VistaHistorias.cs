@@ -80,7 +80,10 @@ internal sealed class VistaHistorias : Form
 
     private static string Contenido(Atencion historia)
     {
-        var lineas = new List<string> { historia.Nombre, $"Registrada por {historia.Responsable.Nombre}" };
+        var profesional = historia.Responsable;
+        string firma = $"Registrada por {profesional.Nombre} · Exequátur {profesional.MatriculaVisible}";
+        if (profesional.Especialidad.Length > 0) firma += $" · {profesional.Especialidad}";
+        var lineas = new List<string> { historia.Nombre, firma };
         foreach (var (seccion, campos) in Clinica.Secciones)
         {
             var registrados = campos.Where(campo => !string.IsNullOrWhiteSpace(historia.Valor(campo.Key)))

@@ -13,12 +13,9 @@ public sealed partial class Ventanas
             using var archivo = new Archivo(":memory:");
             using var transporte = new CuentasEntrePuestos.Servicio();
             using var cuentas = CuentasEntrePuestos.Crear(transporte);
-            using var ventana = new Historias(archivo, new("QA", "Administrador ficticio", true), cuentasCompartidas: cuentas);
-            ventana.Show();
             using var inicio = new AccesoCompartido(cuentas, archivo);
             inicio.Show();
             var registroInicial = Descendientes(inicio).OfType<Button>().Single(boton => boton.Text == "Registrarse");
-            var registrar = Descendientes(ventana).OfType<Button>().Single(boton => boton.Text == "Registrar médico");
             using var temporizador = new System.Windows.Forms.Timer { Interval = 20 };
             bool cancelar = true;
             temporizador.Tick += (_, _) =>
@@ -28,6 +25,7 @@ public sealed partial class Ventanas
                 if (Application.OpenForms.OfType<Cuenta>().FirstOrDefault(f => f.Visible) is not { } crear) return;
                 temporizador.Stop();
                 if (cancelar) { crear.Close(); return; }
+                crear.Controls.Find("matriculaProfesional", true).Single().Text = "123";
                 crear.Controls.Find("nombreCuenta", true).Single().Text = "Médica de prueba";
                 crear.Controls.Find("exequaturCuenta", true).Single().Text = "MED-003";
                 crear.Controls.Find("claveCuenta", true).Single().Text = "ficticia";
@@ -40,8 +38,8 @@ public sealed partial class Ventanas
 
             cancelar = false;
             temporizador.Start();
-            registrar.PerformClick();
-            EsperarHasta(() => Descendientes(ventana).OfType<Label>().Any(l => l.Text.Contains("Cuenta registrada")));
+            registroInicial.PerformClick();
+            EsperarHasta(() => Descendientes(inicio).OfType<Label>().Any(l => l.Text.Contains("Cuenta registrada")));
             Assert.Equal(new[] { "entrar", "entrar", "registrar" }, transporte.Acciones);
         });
     }
@@ -64,7 +62,7 @@ public sealed partial class Ventanas
                 {
                     transporte.Administrador = false;
                     EscribirCuentaCompartida(permiso, "Autorizar", "ficticia");
-                    EsperarHasta(() => Descendientes(permiso).OfType<Label>().Any(l => l.Text.StartsWith("Verifica el exequátur")));
+                    EsperarHasta(() => Descendientes(permiso).OfType<Label>().Any(l => l.Text.StartsWith("Verifica el usuario")));
                     transporte.Administrador = true;
                     EscribirCuentaCompartida(permiso, "Autorizar", "ficticia");
                 }
@@ -94,7 +92,7 @@ public sealed partial class Ventanas
     }
 
     [Fact]
-    public async Task ElAccesoConservaLaOpcionLocalYMuestraFallosDelServicio()
+    public async Task ElAccesoMuestraFallosDelServicioSinHabilitarIniciosLocales()
     {
         await EnVentana(() =>
         {
@@ -105,15 +103,15 @@ public sealed partial class Ventanas
             using var inicio = new AccesoCompartido(cuentas, archivo);
             inicio.Show();
             EscribirCuentaCompartida(inicio, "Iniciar sesión", "ficticia");
-            EsperarHasta(() => Descendientes(inicio).OfType<Label>().Any(l => l.Text.StartsWith("Verifica el exequátur")));
+            EsperarHasta(() => Descendientes(inicio).OfType<Label>().Any(l => l.Text.StartsWith("Verifica el usuario")));
             transporte.Estado = HttpStatusCode.TooManyRequests;
             EscribirCuentaCompartida(inicio, "Iniciar sesión", "ficticia");
             EsperarHasta(() => Descendientes(inicio).OfType<Label>().Any(l => l.Text.StartsWith("Hubo varios intentos")));
             transporte.SinRed = true;
             EscribirCuentaCompartida(inicio, "Iniciar sesión", "ficticia");
             EsperarHasta(() => Descendientes(inicio).OfType<Label>().Any(l => l.Text.StartsWith("No se pudo completar")));
-            Descendientes(inicio).OfType<Button>().Single(boton => boton.Text == "Usar una cuenta de esta PC").PerformClick();
-            Assert.True(inicio.UsarCuentaLocal);
+            Assert.DoesNotContain(Descendientes(inicio).OfType<Button>(), boton => boton.Text == "Usar una cuenta de esta PC");
+            Assert.Null(inicio.Sesion);
         });
     }
 }

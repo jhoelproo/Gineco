@@ -14,6 +14,8 @@ internal sealed class ControlUsuarios : Form
     };
     private readonly TextBox nombre = new() { Width = 425, MaxLength = 300 };
     private readonly TextBox exequatur = new() { Width = 425, MaxLength = 40 };
+    private readonly TextBox matricula = new() { Width = 425, MaxLength = 40 };
+    private readonly TextBox especialidad = new() { Width = 425, MaxLength = 300 };
     private readonly TextBox clave = new() { Width = 205, MaxLength = 256, UseSystemPasswordChar = true };
     private readonly TextBox confirmacion = new() { Width = 205, MaxLength = 256, UseSystemPasswordChar = true };
     private readonly Button guardar = Estilo.Boton("Guardar datos", Estilo.Guardar);
@@ -22,14 +24,14 @@ internal sealed class ControlUsuarios : Form
     private readonly Label estado = Estilo.Texto("", 10);
     private readonly FlowLayoutPanel datos = Estilo.Columna();
     private readonly Func<Task<IReadOnlyList<Medico>>> listar;
-    private readonly Func<string, string, string, Task> editar;
+    private readonly Func<string, string, string, string, string, Task> editar;
     private readonly Func<string, string, Task> cambiarClave;
     private readonly string cuentaActual;
     private bool ocupado;
 
     internal ControlUsuarios(Archivo archivo, Medico administrador) : this(administrador.Exequatur,
         () => Task.FromResult(archivo.ListarUsuarios(administrador)),
-        (actual, nuevo, nombre) => EjecutarLocal(() => archivo.EditarUsuario(administrador, actual, nuevo, nombre)),
+        (actual, nuevo, nombre, matricula, especialidad) => EjecutarLocal(() => archivo.EditarUsuario(administrador, actual, nuevo, nombre, matricula, especialidad)),
         (actual, clave) => EjecutarLocal(() => archivo.CambiarClaveUsuario(administrador, actual, clave)))
     {
         archivo.ExigirAdministrador(administrador);
@@ -37,7 +39,7 @@ internal sealed class ControlUsuarios : Form
 
     internal ControlUsuarios(CuentasCompartidas cuentas, SesionCompartida administrador, Medico usuario, CancellationToken token)
         : this(usuario.Exequatur, () => cuentas.Listar(administrador, token),
-            (actual, nuevo, nombre) => cuentas.EditarDatos(actual, nuevo, nombre, administrador, token),
+            (actual, nuevo, nombre, matricula, especialidad) => cuentas.EditarDatos(actual, nuevo, nombre, administrador, token, matricula, especialidad),
             (actual, clave) => cuentas.Restablecer(actual, clave, administrador, token))
     {
         if (!administrador.Medico.Administrador || !usuario.Administrador)
@@ -45,7 +47,7 @@ internal sealed class ControlUsuarios : Form
     }
 
     private ControlUsuarios(string cuentaActual, Func<Task<IReadOnlyList<Medico>>> listar,
-        Func<string, string, string, Task> editar, Func<string, string, Task> cambiarClave)
+        Func<string, string, string, string, string, Task> editar, Func<string, string, Task> cambiarClave)
     {
         this.cuentaActual = cuentaActual;
         this.listar = listar;
@@ -70,7 +72,7 @@ internal sealed class ControlUsuarios : Form
         usuarios.Format += (_, evento) =>
         {
             if (evento.ListItem is Medico medico)
-                evento.Value = $"{medico.Nombre} · {medico.Exequatur}{(medico.Administrador ? " · Administrador" : "")}";
+                evento.Value = $"{medico.Nombre} · {medico.MatriculaVisible} {medico.Especialidad} · {medico.Exequatur}{(medico.Administrador ? " · Administrador" : "")}";
         };
         usuarios.SelectedIndexChanged += (_, _) => CargarSeleccion();
         recargar.Click += async (_, _) => await CargarUsuarios();
@@ -89,7 +91,9 @@ internal sealed class ControlUsuarios : Form
         datos.Padding = Padding.Empty;
         datos.Margin = Padding.Empty;
         Estilo.Campo(datos, "Nombre", nombre);
-        Estilo.Campo(datos, "Exequátur", exequatur);
+        Estilo.Campo(datos, "Usuario de acceso", exequatur);
+        Estilo.Campo(datos, "Exequátur", matricula);
+        Estilo.Campo(datos, "Especialidad", especialidad);
         datos.Controls.Add(guardar);
         var claves = Estilo.Barra(DockStyle.None);
         claves.Margin = new Padding(0, 10, 0, 0);
@@ -128,6 +132,8 @@ internal sealed class ControlUsuarios : Form
     {
         var seleccion = usuarios.SelectedItem as Medico;
         nombre.Text = seleccion?.Nombre ?? "";
+        matricula.Text = seleccion?.MatriculaVisible ?? "";
+        especialidad.Text = seleccion?.Especialidad ?? "";
         exequatur.Text = seleccion?.Exequatur ?? "";
         LimpiarClaves();
         estado.Text = "";
@@ -139,15 +145,15 @@ internal sealed class ControlUsuarios : Form
         if (usuarios.SelectedItem is not Medico seleccion) return;
         string nuevo = exequatur.Text.Trim();
         string nuevoNombre = nombre.Text.Trim();
-        if (nuevo.Length == 0 || nuevoNombre.Length == 0)
+        if (nuevo.Length == 0 || nuevoNombre.Length == 0 || matricula.Text.Trim().Length == 0)
         {
-            estado.Text = "Completa el nombre y el exequátur.";
+            estado.Text = "Completa el nombre, el usuario y el exequátur.";
             return;
         }
-        if (!await Ejecutar(() => editar(seleccion.Exequatur, nuevo, nuevoNombre))) return;
+        if (!await Ejecutar(() => editar(seleccion.Exequatur, nuevo, nuevoNombre, matricula.Text.Trim(), especialidad.Text.Trim()))) return;
         if (FinalizarSiEsCuentaActual(seleccion)) return;
         int fila = usuarios.SelectedIndex;
-        usuarios.Items[fila] = seleccion with { Exequatur = nuevo, Nombre = nuevoNombre };
+        usuarios.Items[fila] = seleccion with { Exequatur = nuevo, Nombre = nuevoNombre, Matricula = matricula.Text.Trim(), Especialidad = especialidad.Text.Trim() };
         usuarios.SelectedIndex = fila;
         estado.Text = "Datos de la cuenta actualizados.";
     }

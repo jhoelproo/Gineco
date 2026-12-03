@@ -30,11 +30,11 @@ public sealed class Laboratorios
         string documento = DdlWriter.WriteToString(Informe.CrearDocumento(atencion));
         Assert.Contains("15/11/2026 12:20 PM", documento);
         Assert.Contains(finalizada ? "Finalizada" : "Borrador", atencion.ToString());
-        Assert.DoesNotContain("Borrador", documento);
-        Assert.DoesNotContain("Finalizada", documento);
-        Assert.Contains("Hemograma", documento);
-        Assert.Contains("Perfil renal", documento);
-        Assert.Contains("Admitida", documento);
+        Assert.DoesNotContain("BORRADOR", documento);
+        Assert.DoesNotContain("FINALIZADA", documento);
+        Assert.Contains("HEMOGRAMA", documento);
+        Assert.Contains("PERFIL RENAL", documento);
+        Assert.Contains("ADMITIDA", documento);
     }
 
     [Theory]
@@ -64,12 +64,12 @@ public sealed class Laboratorios
             ["direccion"] = "Domicilio ficticio"
         });
         string[] negritas = TextosDelInforme(atencion).Where(texto => texto.Bold).Select(Contenido).ToArray();
-        Assert.Contains("Paciente ficticia", negritas);
+        Assert.Contains("PACIENTE FICTICIA", negritas);
         Assert.Contains("001234567890", negritas);
         Assert.Contains("8095550123", negritas);
-        Assert.Contains("ARS ficticia", negritas);
-        Assert.DoesNotContain("Domicilio ficticio", negritas);
-        Assert.DoesNotContain("Sin registrar", negritas);
+        Assert.Contains("ARS FICTICIA", negritas);
+        Assert.DoesNotContain("DOMICILIO FICTICIO", negritas);
+        Assert.DoesNotContain("SIN REGISTRAR", negritas);
     }
 
     [Fact]
@@ -81,8 +81,8 @@ public sealed class Laboratorios
 
         string documento = DdlWriter.WriteToString(Informe.CrearDocumento(atencion));
 
-        Assert.Contains("Maternidad", documento);
-        Assert.DoesNotContain("Observaciones del origen", documento);
+        Assert.Contains("MATERNIDAD", documento);
+        Assert.DoesNotContain("OBSERVACIONES DEL ORIGEN", documento);
         Assert.DoesNotContain(observacion, documento);
         Assert.Equal(observacion, atencion.Valor("observaciones_origen"));
     }
@@ -95,7 +95,7 @@ public sealed class Laboratorios
 
         string[] negritas = TextosDelInforme(atencion).Where(texto => texto.Bold).Select(Contenido).ToArray();
 
-        Assert.Contains(medico.Nombre, negritas);
+        Assert.Contains(medico.Nombre.ToUpperInvariant(), negritas);
         Assert.Contains(medico.Exequatur, negritas);
     }
 
@@ -123,7 +123,7 @@ public sealed class Laboratorios
         var parrafos = Informe.CrearDocumento(atencion).Sections[0].Elements.Cast<DocumentObject>().OfType<Paragraph>();
         var analisis = Assert.Single(parrafos.SelectMany(parrafo => parrafo.Elements.Cast<DocumentObject>())
             .OfType<FormattedText>(), texto =>
-                string.Concat(texto.Elements.Cast<DocumentObject>().OfType<Text>().Select(fragmento => fragmento.Content)) == esperado);
+                string.Concat(texto.Elements.Cast<DocumentObject>().OfType<Text>().Select(fragmento => fragmento.Content)) == esperado.ToUpperInvariant());
         Assert.True(analisis.Bold);
     }
 
@@ -140,13 +140,13 @@ public sealed class Laboratorios
         var parrafos = Informe.CrearDocumento(atencion).Sections[0].Elements.OfType<Paragraph>().ToArray();
         var resaltados = parrafos.SelectMany(parrafo => parrafo.Elements.OfType<FormattedText>())
             .Where(texto => texto.Bold).SelectMany(texto => texto.Elements.OfType<Text>()).Select(texto => texto.Content).ToArray();
-        Assert.Contains("Diagnóstico A", resaltados);
-        Assert.Contains("Diagnóstico B", resaltados);
-        Assert.Contains("Sonografía A", resaltados);
-        Assert.Contains("Sonografía B", resaltados);
-        Assert.DoesNotContain("Hallazgo de referencia", resaltados);
-        Assert.DoesNotContain("Sin registrar", resaltados);
-        Assert.DoesNotContain("Diagnósticos (uno por línea): ", resaltados);
+        Assert.Contains("DIAGNÓSTICO A", resaltados);
+        Assert.Contains("DIAGNÓSTICO B", resaltados);
+        Assert.Contains("SONOGRAFÍA A", resaltados);
+        Assert.Contains("SONOGRAFÍA B", resaltados);
+        Assert.DoesNotContain("HALLAZGO DE REFERENCIA", resaltados);
+        Assert.DoesNotContain("SIN REGISTRAR", resaltados);
+        Assert.DoesNotContain("DIAGNÓSTICOS (UNO POR LÍNEA): ", resaltados);
     }
 
     [Fact]
@@ -158,7 +158,7 @@ public sealed class Laboratorios
         });
 
         var textos = TextosDelInforme(atencion).Where(texto => texto.Bold).Select(Contenido);
-        Assert.Contains("Sonografía obstétrica, Sonografía abdominal, Sonografía de pelvis", textos);
-        Assert.Contains("Nota clínica ficticia", textos);
+        Assert.Contains("SONOGRAFÍA OBSTÉTRICA, SONOGRAFÍA ABDOMINAL, SONOGRAFÍA DE PELVIS", textos);
+        Assert.Contains("NOTA CLÍNICA FICTICIA", textos);
     }
 }

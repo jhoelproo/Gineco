@@ -56,14 +56,14 @@ internal sealed partial class Archivo : IDisposable
         return (long)comando.ExecuteScalar()! == 1;
     }
 
-    internal void Alta(Medico? autor, string exequatur, string nombre, string clave)
+    internal void Alta(Medico? autor, string exequatur, string nombre, string clave, string? matricula = null, string especialidad = "")
     {
         ValidarCuenta(exequatur, nombre, clave);
         var sal = RandomNumberGenerator.GetBytes(16);
         using var transaccion = conexion.BeginTransaction();
         if (autor is not null) ExigirAdministradorLocal(autor, transaccion);
         if (ExequaturReservado(exequatur, transaccion))
-            throw new InvalidOperationException("El exequátur pertenece a otra cuenta.");
+            throw new InvalidOperationException("El usuario de acceso pertenece a otra cuenta.");
         using var comando = Comando("""
             INSERT INTO medico(exequatur,nombre,admin,activo,sal,hash)
             SELECT $id,$nombre,$inicial,1,$sal,$hash
@@ -72,6 +72,7 @@ internal sealed partial class Archivo : IDisposable
             """, transaccion, ("$id", exequatur), ("$nombre", nombre), ("$inicial", autor is null),
             ("$autor", autor?.Exequatur), ("$sal", sal), ("$hash", Derivar(clave, sal)));
         if (comando.ExecuteNonQuery() != 1) throw new InvalidOperationException("No tienes permiso para crear esta cuenta.");
+        GuardarProfesional(exequatur, matricula, especialidad, transaccion);
         transaccion.Commit();
     }
 
@@ -88,26 +89,28 @@ internal sealed partial class Archivo : IDisposable
     internal Medico? Entrar(string exequatur, string nombre, string clave) =>
         Autenticar(exequatur, nombre, clave, null);
 
-    private Medico? Autenticar(string exequatur, string nombre, string clave, SqliteTransaction? transaccion)
+    internal Medico? Entrar(string usuario, string clave) => Autenticar(usuario, null, clave, null);
+
+    private Medico? Autenticar(string exequatur, string? nombre, string clave, SqliteTransaction? transaccion)
     {
-        using var comando = Comando("SELECT exequatur,nombre,admin,sal,hash FROM medico WHERE exequatur=$id AND activo=1",
+        using var comando = Comando("SELECT exequatur,nombre,admin,sal,hash,matricula,coalesce(especialidad,'') FROM medico LEFT JOIN profesional ON usuario=exequatur WHERE exequatur=$id AND activo=1",
             transaccion, ("$id", exequatur));
         using var lector = comando.ExecuteReader();
         if (!lector.Read()) return null;
         if (!CryptographicOperations.FixedTimeEquals((byte[])lector[4], Derivar(clave, (byte[])lector[3])) ||
-            !string.Equals(nombre, lector.GetString(1), StringComparison.OrdinalIgnoreCase)) return null;
-        var medico = new Medico(lector.GetString(0), lector.GetString(1), lector.GetBoolean(2));
+            (nombre is not null && !string.Equals(nombre, lector.GetString(1), StringComparison.OrdinalIgnoreCase))) return null;
+        var medico = new Medico(lector.GetString(0), lector.GetString(1), lector.GetBoolean(2)) { Matricula = lector.IsDBNull(5) ? null : lector.GetString(5), Especialidad = lector.GetString(6) };
         lector.Close();
         return medico.ConExequaturesAnteriores(LeerExequaturesAnteriores(medico.Exequatur, transaccion));
     }
 
     internal List<Medico> UsuariosActivos()
     {
-        using var comando = Comando("SELECT exequatur,nombre,admin FROM medico WHERE activo=1 ORDER BY nombre,exequatur", null);
+        using var comando = Comando("SELECT exequatur,nombre,admin,matricula,coalesce(especialidad,'') FROM medico LEFT JOIN profesional ON usuario=exequatur WHERE activo=1 ORDER BY nombre,exequatur", null);
         using var lector = comando.ExecuteReader();
         var usuarios = new List<Medico>();
         while (lector.Read())
-            usuarios.Add(new(lector.GetString(0), lector.GetString(1), lector.GetBoolean(2)));
+            usuarios.Add(new(lector.GetString(0), lector.GetString(1), lector.GetBoolean(2)) { Matricula = lector.IsDBNull(3) ? null : lector.GetString(3), Especialidad = lector.GetString(4) });
         return usuarios;
     }
 
@@ -129,7 +132,8 @@ internal sealed partial class Archivo : IDisposable
         using var comando = Comando("""
             SELECT id,responsable,nombre_medico,fecha,campos,finalizada,version,
                 EXISTS(SELECT 1 FROM impresion_historia i WHERE i.historia=atencion.id AND i.version=atencion.version)
-            FROM atencion
+                ,firma.matricula,coalesce(firma.especialidad,'')
+            FROM atencion LEFT JOIN firma_profesional firma ON firma.historia=atencion.id
             WHERE (responsable=$autor COLLATE NOCASE OR instr($anteriores, '|' || hex(lower(responsable)) || '|') > 0
                 OR $admin=1 OR id IN (SELECT historia FROM derivacion))
               AND NOT EXISTS (SELECT 1 FROM retiro_historia r WHERE r.historia=atencion.id)
@@ -139,7 +143,7 @@ internal sealed partial class Archivo : IDisposable
         using var lector = comando.ExecuteReader();
         var historias = new List<Atencion>();
         while (lector.Read())
-            historias.Add(new(lector.GetInt64(0), new(lector.GetString(1), lector.GetString(2), false),
+            historias.Add(new(lector.GetInt64(0), new Medico(lector.GetString(1), lector.GetString(2), false) { Matricula = lector.IsDBNull(8) ? null : lector.GetString(8), Especialidad = lector.GetString(9) },
                 lector.GetDateTime(3), JsonSerializer.Deserialize<Dictionary<string, string>>(lector.GetString(4))!,
                 lector.GetBoolean(5), lector.GetInt32(6))
             { Perfil = perfiles.GetValueOrDefault(lector.GetInt64(0)), Impresa = lector.GetBoolean(7) });
@@ -180,7 +184,9 @@ internal sealed partial class Archivo : IDisposable
             SELECT last_insert_rowid();
             """, transaccion, ("$autor", autor.Exequatur), ("$nombre", autor.Nombre), ("$fecha", actual.Fecha),
             ("$campos", JsonSerializer.Serialize(actual.Campos)), ("$finalizada", actual.Finalizada));
-        return (long)comando.ExecuteScalar()!;
+        long historia = (long)comando.ExecuteScalar()!;
+        GuardarFirma(historia, autor, transaccion);
+        return historia;
     }
 
     private long Actualizar(Medico autor, Atencion actual, Atencion anterior, SqliteTransaction transaccion)
@@ -200,6 +206,11 @@ internal sealed partial class Archivo : IDisposable
             ("$finalizada", actual.Finalizada));
         if (comando.ExecuteNonQuery() != 1)
             throw new InvalidOperationException("La historia cambió o no tienes acceso. Vuelve al historial.");
+        if (!anterior.Finalizada)
+        {
+            using var derivada = Comando("SELECT EXISTS(SELECT 1 FROM derivacion WHERE historia=$id)", transaccion, ("$id", anterior.Id));
+            if ((long)derivada.ExecuteScalar()! == 1) GuardarFirma(anterior.Id, autor, transaccion);
+        }
         return anterior.Id;
     }
 
