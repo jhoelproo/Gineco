@@ -5,25 +5,29 @@ internal sealed class AccesoCompartido : Form
     private readonly CuentasCompartidas cuentas;
     private readonly Archivo? archivo;
     private readonly string? archivoVinculo;
-    private readonly TextBox exequatur = new() { Width = 320, MaxLength = 40, Name = "exequaturCompartido" };
+    private readonly TextBox usuario = new() { Width = 320, MaxLength = 80, Name = "exequaturCompartido" };
     private readonly TextBox clave = new() { Width = 320, MaxLength = 256, UseSystemPasswordChar = true, Name = "claveCompartida" };
     private readonly Label estado = Estilo.Texto("", 10);
     private readonly FlowLayoutPanel contenido = Estilo.Columna();
     private readonly CancellationTokenSource cierre = new();
+    private readonly SugerenciasDeAcceso? sugerencias;
 
     internal SesionCompartida? Sesion { get; private set; }
 
-    internal AccesoCompartido(CuentasCompartidas cuentas, Archivo? archivo = null, string? archivoVinculo = null)
+    internal AccesoCompartido(CuentasCompartidas cuentas, Archivo? archivo = null, string? archivoVinculo = null,
+        Func<string, CancellationToken, Task<IReadOnlyList<SugerenciaCuenta>>>? sugerir = null,
+        IActualizaciones? actualizaciones = null)
     {
         this.cuentas = cuentas;
         this.archivo = archivo;
         this.archivoVinculo = archivoVinculo;
         Estilo.Ventana(this);
         Text = archivo is null ? "Autorizar como administrador" : "Iniciar sesión en Gineco";
-        ClientSize = new Size(485, 485);
+        ClientSize = new Size(485, 520);
         StartPosition = FormStartPosition.CenterParent;
         contenido.Padding = new Padding(24, 10, 24, 20);
-        Estilo.Campo(contenido, "Usuario de acceso", exequatur);
+        Estilo.Campo(contenido, "Usuario de acceso", usuario);
+        sugerencias = PrepararSugerencias(sugerir);
         Estilo.Campo(contenido, "Contraseña", clave);
         var entrar = Estilo.Boton(archivo is null ? "Autorizar" : "Iniciar sesión", Estilo.Principal);
         entrar.Click += async (_, _) => await Ejecutar(Iniciar);
@@ -31,16 +35,31 @@ internal sealed class AccesoCompartido : Form
         estado.MaximumSize = new Size(380, 0);
         estado.AccessibleRole = AccessibleRole.Alert;
         contenido.Controls.Add(estado);
-        if (archivo is not null) AgregarOpciones();
+        if (archivo is not null) AgregarOpciones(actualizaciones);
         Controls.Add(contenido);
         Controls.Add(Estilo.Encabezado(Text, archivo is null ? "Usa tu cuenta de administración." : "Usa tu cuenta de Gineco en cualquier puesto."));
         AcceptButton = entrar;
-        Shown += (_, _) => exequatur.Focus();
+        Shown += (_, _) => usuario.Focus();
         FormClosed += (_, _) => cierre.Cancel();
-        Disposed += (_, _) => cierre.Dispose();
+        Disposed += (_, _) =>
+        {
+            sugerencias?.Dispose();
+            cierre.Dispose();
+        };
     }
 
-    private void AgregarOpciones()
+    private SugerenciasDeAcceso? PrepararSugerencias(
+        Func<string, CancellationToken, Task<IReadOnlyList<SugerenciaCuenta>>>? sugerir)
+    {
+        if (archivo is null && sugerir is null) return null;
+        usuario.PlaceholderText = "Escribe tu usuario o busca por nombre";
+        sugerir ??= cuentas.PuedeSugerir ? cuentas.Sugerir : null;
+        var directorio = new SugerenciasDeAcceso(usuario, clave, () => archivo?.SugerenciasLocales() ?? [], sugerir);
+        contenido.Controls.Add(directorio.Lista);
+        return directorio;
+    }
+
+    private void AgregarOpciones(IActualizaciones? actualizaciones)
     {
         var acciones = Estilo.Barra(DockStyle.None);
         acciones.Padding = new Padding(0, 10, 0, 0);
@@ -52,11 +71,21 @@ internal sealed class AccesoCompartido : Form
         var recuperar = Estilo.Boton("Olvidé mi contraseña");
         recuperar.Click += (_, _) =>
         {
-            if (GestionarCuentaCompartida.Recuperar(this, cuentas, exequatur.Text.Trim()))
+            if (GestionarCuentaCompartida.Recuperar(this, cuentas, usuario.Text.Trim()))
                 estado.Text = "Contraseña actualizada. Ya puedes iniciar sesión.";
         };
         acciones.Controls.AddRange([registrar, recuperar]);
         contenido.Controls.Add(acciones);
+        if (actualizaciones is not null)
+        {
+            var actualizar = Estilo.Boton($"Actualizaciones · {actualizaciones.Version}");
+            actualizar.Click += (_, _) =>
+            {
+                using var ventana = new VentanaActualizaciones(actualizaciones);
+                if (ventana.ShowDialog(this) == DialogResult.OK) Close();
+            };
+            contenido.Controls.Add(actualizar);
+        }
 
         if (archivo!.UsuariosActivos().Any(medico => !medico.Administrador))
         {
@@ -75,21 +104,31 @@ internal sealed class AccesoCompartido : Form
 
     private async Task Iniciar()
     {
-        var sesion = await cuentas.Entrar(exequatur.Text.Trim(), clave.Text, cierre.Token);
+        string identificador = usuario.Text.Trim();
+        if (identificador.Length is 0 or > 40 || clave.Text.Length == 0)
+        {
+            estado.Text = "Escribe el usuario de acceso y la contraseña. También puedes elegir tu nombre de la lista.";
+            return;
+        }
+        var sesion = await cuentas.Entrar(identificador, clave.Text, cierre.Token);
         if (sesion is null || archivo is null && !sesion.Medico.Administrador)
         {
             estado.Text = "Verifica el usuario y la contraseña.";
             return;
         }
-        Sesion = archivo is null
-            ? sesion
-            : sesion with { Medico = archivo.IncorporarNombresAnterioresLocales(sesion.Medico) };
+        if (archivo is not null)
+        {
+            try { archivo.RecordarCuentaCompartida(sesion.Medico); }
+            catch (Microsoft.Data.Sqlite.SqliteException) { }
+            sesion = sesion with { Medico = archivo.IncorporarNombresAnterioresLocales(sesion.Medico) };
+        }
+        Sesion = sesion;
         DialogResult = DialogResult.OK;
     }
 
     private async Task ActivarCuentaMedica()
     {
-        if (archivo!.Entrar(exequatur.Text.Trim(), clave.Text) is not { Administrador: false } medico)
+        if (archivo!.Entrar(usuario.Text.Trim(), clave.Text) is not { Administrador: false } medico)
         {
             estado.Text = "Escribe el usuario y la contraseña de tu cuenta médica anterior.";
             return;
@@ -107,7 +146,7 @@ internal sealed class AccesoCompartido : Form
     private async Task Vincular()
     {
         var candidato = archivo!.UsuariosActivos().FirstOrDefault(medico => medico.Administrador &&
-            string.Equals(medico.Exequatur, exequatur.Text.Trim(), StringComparison.OrdinalIgnoreCase));
+            string.Equals(medico.Exequatur, usuario.Text.Trim(), StringComparison.OrdinalIgnoreCase));
         if (candidato is null || archivo.Entrar(candidato.Exequatur, candidato.Nombre, clave.Text) is not { Administrador: true } admin)
         {
             estado.Text = "Introduce las credenciales del administrador de esta PC.";
@@ -121,6 +160,7 @@ internal sealed class AccesoCompartido : Form
 
     private async Task Ejecutar(Func<Task> accion)
     {
+        sugerencias?.Limpiar();
         contenido.Enabled = false;
         estado.Text = "Consultando las cuentas de Gineco…";
         try { await accion(); }

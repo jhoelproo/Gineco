@@ -12,6 +12,8 @@ dotnet publish escritorio/Gineco.csproj -c Release -r win-x64 --self-contained
 
 Inicia sesión con tu usuario y contraseña de Gineco. Las cuentas médicas compartidas están en Supabase Auth y se pueden usar en cualquier PC con Gineco e Internet. Los administradores también usan su cuenta de Supabase para iniciar sesión y administrar cualquier puesto. Desde el historial puedes registrar historias, buscarlas, guardar borradores, finalizar una atención y exportar a PDF. Una corrección de una historia finalizada requiere un motivo. La base clínica de cada PC queda en `%LOCALAPPDATA%\Gineco\historias.sqlite3`.
 
+Para buscar tu cuenta, escribe al menos dos caracteres del nombre, apellido o usuario. Elige de la lista el nombre con el usuario que te corresponde y escribe tu contraseña. Los puestos de consulta vinculados buscan las cuentas en Supabase. Las demás PC muestran las cuentas conocidas en ese equipo. En todos los puestos puedes escribir directamente tu usuario. El exequátur se administra como dato profesional al crear o editar una cuenta.
+
 La base de la versión Django se conserva por separado. La aplicación de escritorio aún no migra las cuentas ni las atenciones de Django, y quedan pendientes la desactivación de cuentas desde la interfaz y la reutilización de fichas de pacientes.
 
 En la versión 0.1.1, el editor incluye un selector AM/PM y la bandeja, el historial y el PDF muestran la hora en formato de 12 horas. El PDF destaca en negrita el nombre, NSS, teléfono y ARS de la paciente, además del nombre y exequátur del médico. La sección de origen muestra la opción seleccionada. Las observaciones del origen que se registraron antes se conservan en las historias guardadas.
@@ -66,6 +68,8 @@ Cierra la copia anterior de Gineco. Descarga y ejecuta una vez **HospitalContrer
 Desde la beta 4, Gineco consulta el repositorio público sin token. Si usas una beta anterior, ejecuta el instalador de la beta 4 una vez para activar esa consulta.
 
 Al abrir **Historias clínicas**, Gineco consulta GitHub y descarga las actualizaciones en segundo plano. Cuando aparezca **Actualización lista al reabrir**, podrás cerrar y abrir Gineco al terminar la atención para que se instale. También puedes usar **Actualizaciones** para buscar una versión o instalarla en el momento. Desde una beta anterior, usa **Actualización disponible → Instalar y reiniciar** una vez para pasar a la versión con descarga automática.
+
+El botón **Actualizaciones** en la pantalla de inicio muestra la versión instalada y permite buscar una actualización antes de entrar.
 
 ### Publicar una versión nueva
 

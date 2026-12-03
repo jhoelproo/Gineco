@@ -23,9 +23,15 @@ function igual(actual: unknown, esperado: unknown) {
   }
 }
 
-function llamar(datos: unknown, pedir: typeof fetch, token?: string) {
+function llamar(
+  datos: unknown,
+  pedir: typeof fetch,
+  token?: string,
+  estacion?: string,
+) {
   const headers = new Headers();
   if (token) headers.set("Authorization", `Bearer ${token}`);
+  if (estacion) headers.set("x-gineco-estacion", estacion);
   return atender(
     new Request("https://gineco.test/funcion", {
       method: "POST",
@@ -76,17 +82,73 @@ Deno.test("El acceso compartido usa el alias central y nunca confía en user_met
       }),
     );
   };
-  const respuesta = await llamar({
-    accion: "entrar",
-    exequatur: " MED-001 ",
-    clave: "ficticia",
-  }, pedir);
-  igual(respuesta.status, 200);
-  igual(await respuesta.json(), {
-    medico: actualizado,
-    token: "sesion-ficticia",
-  });
-  igual(llamadas, 3);
+  for (
+    const identidad of [
+      { exequatur: " MED-001 " },
+      { usuario: " MED-001 ", exequatur: "MATRÍCULA" },
+    ]
+  ) {
+    const respuesta = await llamar({
+      accion: "entrar",
+      ...identidad,
+      clave: "ficticia",
+    }, pedir);
+    igual(respuesta.status, 200);
+    igual(await respuesta.json(), {
+      medico: actualizado,
+      token: "sesion-ficticia",
+    });
+  }
+  igual(llamadas, 6);
+});
+
+Deno.test("Las sugerencias requieren la credencial del puesto y acotan el prefijo antes de consultar", async () => {
+  const solicitar = () => Promise.reject(new Error("Consulta inesperada"));
+  const datos = { accion: "sugerir", prefijo: "Med" };
+  igual((await llamar(datos, solicitar, "sesion-qa")).status, 403);
+  igual(
+    (await llamar(datos, solicitar, undefined, "x".repeat(257))).status,
+    403,
+  );
+  for (const prefijo of [undefined, null, 12, "", "  m  ", "x".repeat(81)]) {
+    const respuesta = await llamar(
+      { ...datos, prefijo },
+      solicitar,
+      undefined,
+      "consulta-qa",
+    );
+    igual(respuesta.status, 400);
+    igual(await respuesta.json(), {});
+  }
+});
+
+Deno.test("Las sugerencias delegan la autorización del puesto al RPC privado", async () => {
+  let resultado: { usuario: string; nombre: string }[] | null = null;
+  const pedir: typeof fetch = (ruta, opciones) => {
+    igual(String(ruta).endsWith("/rest/v1/rpc/gineco_sugerir_cuentas"), true);
+    const cabeceras = new Headers(opciones?.headers);
+    igual(cabeceras.get("Authorization"), "Bearer servidor-qa");
+    igual(cabeceras.get("x-gineco-estacion"), "consulta-qa");
+    igual(JSON.parse(String(opciones?.body)), { prefijo: "Me" });
+    return Promise.resolve(Response.json(resultado));
+  };
+  const datos = { accion: "sugerir", prefijo: " Me " };
+  const denegada = await llamar(datos, pedir, undefined, "consulta-qa");
+  igual(denegada.status, 403);
+  igual(await denegada.json(), {});
+
+  for (
+    const coincidencias of [
+      [],
+      [{ usuario: "MED-001", nombre: "Médica ficticia" }],
+    ]
+  ) {
+    resultado = coincidencias;
+    const respuesta = await llamar(datos, pedir, undefined, "consulta-qa");
+    igual(respuesta.status, 200);
+    igual(respuesta.headers.get("Cache-Control"), "no-store");
+    igual(await respuesta.json(), { usuarios: coincidencias });
+  }
 });
 
 Deno.test("La lista y la edición solo se ejecutan con un administrador vigente", async () => {

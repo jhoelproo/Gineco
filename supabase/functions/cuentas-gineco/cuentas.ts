@@ -7,10 +7,15 @@ type Medico = {
   exequaturesAnteriores?: string[];
 };
 type Registro = { medico: Medico; clave: string };
+type Sugerencia = { usuario: string; nombre: string };
+
+const longitudMinimaSugerencia = 2;
+const longitudMaximaSugerencia = 80;
+const longitudMaximaEstacion = 256;
 
 class ErrorServicio extends Error {}
 
-const accionesAdministrativas = new Set([
+const accionesAdministrativas = new Set<unknown>([
   "registrar",
   "restablecer",
   "listar",
@@ -89,11 +94,15 @@ class Supabase {
     });
   }
 
-  private async rpc<T>(nombre: string, datos: Datos): Promise<T> {
+  private async rpc<T>(
+    nombre: string,
+    datos: Datos,
+    headers?: HeadersInit,
+  ): Promise<T> {
     const respuesta = await this.solicitar(
       `/rest/v1/rpc/${nombre}`,
       this.config.servicio,
-      { method: "POST", body: JSON.stringify(datos) },
+      { method: "POST", body: JSON.stringify(datos), headers },
       this.config.servicio,
     );
     if (!respuesta.ok) throw new ErrorServicio();
@@ -196,6 +205,15 @@ class Supabase {
     return responder(200, { usuarios });
   }
 
+  async sugerir(prefijo: string, estacion: string) {
+    const usuarios = await this.rpc<Sugerencia[] | null>(
+      "gineco_sugerir_cuentas",
+      { prefijo },
+      { "x-gineco-estacion": estacion },
+    );
+    return usuarios === null ? responder(403) : responder(200, { usuarios });
+  }
+
   async editar(
     actual: string,
     visible: string,
@@ -218,7 +236,7 @@ class Supabase {
 }
 
 async function autenticar(datos: Datos, supabase: Supabase) {
-  const id = normalizar(datos.exequatur);
+  const id = normalizar(datos.usuario ?? datos.exequatur);
   const clave = texto(datos.clave, 256);
   if (!id || !clave) return responder(401);
   const alias = await supabase.alias(id);
@@ -227,6 +245,14 @@ async function autenticar(datos: Datos, supabase: Supabase) {
     clave,
     id,
   );
+}
+
+function sugerir(datos: Datos, estacion: string | null, supabase: Supabase) {
+  const tokenEstacion = texto(estacion, longitudMaximaEstacion);
+  if (!tokenEstacion) return responder(403);
+  const prefijo = texto(datos.prefijo, longitudMaximaSugerencia).trim();
+  if (prefijo.length < longitudMinimaSugerencia) return responder(400);
+  return supabase.sugerir(prefijo, tokenEstacion);
 }
 
 async function vincular(datos: Datos, supabase: Supabase) {
@@ -288,7 +314,14 @@ export async function atender(
     const accion = datos.accion;
     if (accion === "entrar") return await autenticar(datos, supabase);
     if (accion === "vincular") return await vincular(datos, supabase);
-    if (typeof accion !== "string" || !accionesAdministrativas.has(accion)) {
+    if (accion === "sugerir") {
+      return await sugerir(
+        datos,
+        solicitud.headers.get("x-gineco-estacion"),
+        supabase,
+      );
+    }
+    if (!accionesAdministrativas.has(accion)) {
       return responder(400);
     }
     return await gestionar(

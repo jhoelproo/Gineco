@@ -30,7 +30,7 @@ internal static class Program
     {
         while (true)
         {
-            using var acceso = new AccesoCompartido(cuentas, archivo, vinculo);
+            using var acceso = new AccesoCompartido(cuentas, archivo, vinculo, actualizaciones: actualizaciones);
             acceso.ShowDialog();
             if (acceso.Sesion is not { } sesion) return;
             archivo.EstablecerSesionCompartida(sesion.Medico);

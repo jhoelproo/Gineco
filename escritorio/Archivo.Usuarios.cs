@@ -14,6 +14,7 @@ internal sealed partial class Archivo
             CREATE TABLE IF NOT EXISTS profesional(usuario TEXT PRIMARY KEY COLLATE NOCASE REFERENCES medico(exequatur) ON UPDATE CASCADE,
                 matricula TEXT NOT NULL, especialidad TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS firma_profesional(historia INTEGER PRIMARY KEY REFERENCES atencion(id), matricula TEXT NOT NULL, especialidad TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS acceso_reciente(usuario TEXT PRIMARY KEY COLLATE NOCASE, nombre TEXT NOT NULL, fecha TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS cuenta_medica_vinculada(
                 usuario TEXT PRIMARY KEY COLLATE NOCASE REFERENCES medico(exequatur) ON UPDATE CASCADE,
                 alias_compartido TEXT NOT NULL COLLATE NOCASE);
@@ -21,6 +22,40 @@ internal sealed partial class Archivo
             CREATE INDEX IF NOT EXISTS medico_exequatur_titular ON medico_exequatur_anterior(titular);
             """, null);
         comando.ExecuteNonQuery();
+    }
+
+    internal void RecordarCuentaCompartida(Medico medico)
+    {
+        using var transaccion = conexion.BeginTransaction();
+        using var orden = Comando("""
+            DELETE FROM acceso_reciente WHERE instr($anteriores, '|' || hex(lower(usuario)) || '|') > 0;
+            INSERT INTO acceso_reciente(usuario,nombre,fecha) VALUES($usuario,$nombre,$fecha)
+            ON CONFLICT(usuario) DO UPDATE SET usuario=excluded.usuario,nombre=excluded.nombre,fecha=excluded.fecha;
+            DELETE FROM acceso_reciente WHERE usuario IN
+                (SELECT usuario FROM acceso_reciente ORDER BY fecha DESC,usuario LIMIT -1 OFFSET 50);
+            """, transaccion, ("$usuario", medico.Exequatur), ("$nombre", medico.Nombre),
+            ("$fecha", DateTime.UtcNow), ("$anteriores", medico.ExequaturesAnteriores));
+        orden.ExecuteNonQuery();
+        transaccion.Commit();
+    }
+
+    internal IReadOnlyList<SugerenciaCuenta> SugerenciasLocales()
+    {
+        using var orden = Comando("""
+            SELECT usuario,nombre FROM acceso_reciente ORDER BY fecha DESC,usuario
+            """, null);
+        using var lector = orden.ExecuteReader();
+        var cuentas = new List<SugerenciaCuenta>();
+        while (lector.Read()) cuentas.Add(new(lector.GetString(0), lector.GetString(1)));
+        lector.Close();
+        using var anteriores = Comando("""
+            SELECT exequatur,nombre FROM medico WHERE activo=1 AND NOT EXISTS (
+                SELECT 1 FROM cuenta_medica_vinculada WHERE usuario=medico.exequatur)
+            ORDER BY nombre,exequatur
+            """, null);
+        using var lectorAnterior = anteriores.ExecuteReader();
+        while (lectorAnterior.Read()) cuentas.Add(new(lectorAnterior.GetString(0), lectorAnterior.GetString(1)));
+        return cuentas;
     }
 
     internal void ConservarCuentaMedicaVinculada(Medico medico)

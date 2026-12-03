@@ -16,6 +16,11 @@ internal sealed class EnlaceAdmision(HttpClient cliente, string? tokenRetiro = n
 
     internal static string? TokenRetiro() => LeerConfiguracion("GINECO_TOKEN_CONSULTA_ADMIN");
 
+    internal static string? TokenConsultaEn(string proyecto) =>
+        string.Equals(LeerConfiguracion("GINECO_PROYECTO"), proyecto, StringComparison.Ordinal)
+            ? LeerConfiguracion("GINECO_TOKEN_CONSULTA")
+            : null;
+
     internal static HttpClient? CrearCliente(string? proyecto, string? publica, string? estacion)
     {
         if (string.IsNullOrEmpty(proyecto)) return null;

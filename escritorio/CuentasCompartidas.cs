@@ -16,8 +16,9 @@ internal sealed record UsuarioCompartido(string Exequatur, string Nombre, bool A
 internal sealed record InicioCompartido(UsuarioCompartido Medico, string Token);
 internal sealed record SesionCompartida(Medico Medico, string Token);
 internal sealed record ListadoCuentas(UsuarioCompartido[] Usuarios);
+internal sealed record SugerenciasCuentas(SugerenciaCuenta[] Usuarios);
 
-internal sealed class CuentasCompartidas(HttpClient cliente) : IDisposable
+internal sealed class CuentasCompartidas(HttpClient cliente, string? tokenEstacion = null) : IDisposable
 {
     private const string Proyecto = "agnhgwtmczrtuqlsuefx";
     private const string ClavePublica = "sb_publishable_SLBaZpWFq-7RnF3CNYsi7w_dNgcf-pO";
@@ -30,19 +31,36 @@ internal sealed class CuentasCompartidas(HttpClient cliente) : IDisposable
             Timeout = TimeSpan.FromSeconds(15)
         };
         cliente.DefaultRequestHeaders.Add("apikey", ClavePublica);
-        return new(cliente);
+        return new(cliente, EnlaceAdmision.TokenConsultaEn(Proyecto));
     }
 
-    internal async Task<SesionCompartida?> Entrar(string exequatur, string clave, CancellationToken cancelacion)
+    internal bool PuedeSugerir => tokenEstacion is { Length: > 0 and <= 128 } &&
+        tokenEstacion.All(caracter => char.IsAsciiLetterOrDigit(caracter) || caracter is '+' or '/' or '=' or '-' or '_');
+
+    internal async Task<IReadOnlyList<SugerenciaCuenta>> Sugerir(string prefijo, CancellationToken cancelacion)
     {
-        using var respuesta = await Enviar(new { accion = "entrar", exequatur, clave }, null, cancelacion);
+        if (!PuedeSugerir) return [];
+        using var solicitud = new HttpRequestMessage(HttpMethod.Post, "cuentas-gineco")
+        {
+            Content = JsonContent.Create(new { accion = "sugerir", prefijo })
+        };
+        solicitud.Headers.Add("x-gineco-estacion", tokenEstacion);
+        using var respuesta = await cliente.SendAsync(solicitud, cancelacion);
+        Verificar(respuesta.StatusCode);
+        var resultado = await respuesta.Content.ReadFromJsonAsync<SugerenciasCuentas>(cancelacion);
+        return resultado?.Usuarios ?? throw new InvalidDataException("El servicio devolvió sugerencias incompletas.");
+    }
+
+    internal async Task<SesionCompartida?> Entrar(string usuario, string clave, CancellationToken cancelacion)
+    {
+        using var respuesta = await Enviar(new { accion = "entrar", exequatur = usuario, clave }, null, cancelacion);
         if (respuesta.StatusCode == HttpStatusCode.Unauthorized) return null;
         Verificar(respuesta.StatusCode);
         var inicio = await respuesta.Content.ReadFromJsonAsync<InicioCompartido>(cancelacion);
-        if (inicio?.Medico is not { } usuario || string.IsNullOrWhiteSpace(inicio.Token) ||
-            !string.Equals(usuario.Exequatur, exequatur, StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(usuario.Nombre))
+        if (inicio?.Medico is not { } verificado || string.IsNullOrWhiteSpace(inicio.Token) ||
+            !string.Equals(verificado.Exequatur, usuario, StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(verificado.Nombre))
             throw new InvalidDataException("El servicio de cuentas devolvió un acceso incompleto.");
-        return new(usuario.ComoMedico(), inicio.Token);
+        return new(verificado.ComoMedico(), inicio.Token);
     }
 
     internal Task Vincular(Medico admin, string clave, string codigo, CancellationToken cancelacion) =>
