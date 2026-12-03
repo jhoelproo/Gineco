@@ -1,5 +1,7 @@
 namespace Gineco;
 
+internal sealed record EdicionEstudios(string[] Habituales, bool Otros, string Detalle);
+
 internal sealed class EntradaEstudios : FlowLayoutPanel
 {
     private readonly CheckBox[] habituales;
@@ -50,6 +52,17 @@ internal sealed class EntradaEstudios : FlowLayoutPanel
     internal void AjustarAncho(int ancho) => detalle.Width = ancho;
     internal bool FaltaDetalle => otros.Checked && string.IsNullOrWhiteSpace(detalle.Text);
     internal void EnfocarDetalle() => detalle.Focus();
+
+    internal EdicionEstudios CapturarEdicion() => new(
+        habituales.Where(casilla => casilla.Checked).Select(casilla => (string)casilla.Tag!).ToArray(),
+        otros.Checked, detalle.Text);
+
+    internal void RestaurarEdicion(EdicionEstudios datos)
+    {
+        foreach (var casilla in habituales) casilla.Checked = datos.Habituales.Contains((string)casilla.Tag!);
+        detalle.Text = datos.Detalle;
+        otros.Checked = datos.Otros;
+    }
 
     internal string Valor() => new EstudiosIndicados(
         habituales.Where(casilla => casilla.Checked).Select(casilla => (string)casilla.Tag!).ToArray(),

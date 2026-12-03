@@ -17,7 +17,7 @@ public sealed partial class Ventanas
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
-            if (request.RequestUri!.AbsolutePath.EndsWith("leer_cambios_consulta"))
+            if (request.RequestUri!.AbsolutePath.EndsWith("leer_cambios_consulta_con_nss"))
                 return Task.FromResult(new HttpResponseMessage(Estado) { Content = JsonContent.Create(Array.Empty<CambioConsulta>()) });
             if (request.RequestUri.AbsolutePath.EndsWith("leer_retiros_consulta"))
                 return Task.FromResult(new HttpResponseMessage(Estado)

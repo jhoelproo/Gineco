@@ -5,6 +5,14 @@ internal sealed partial class Historias
     private readonly List<(EstadoConsulta? Estado, string Nombre, RadioButton Boton)> filtros = [];
     private List<FilaHistoria> filasBandeja = [];
     private EstadoConsulta? estadoSeleccionado = EstadoConsulta.Pendiente;
+    private readonly ComboBox periodoBandeja = new()
+    {
+        Name = "periodoBandeja",
+        AccessibleName = "Filtrar por fecha",
+        Width = 142,
+        DropDownStyle = ComboBoxStyle.DropDownList
+    };
+    private PeriodoBandeja Periodo => (PeriodoBandeja)periodoBandeja.SelectedIndex;
     private readonly Button buscarEnTodas = Estilo.Boton("Buscar en todas");
     private readonly ContextMenuStrip menuHistoria = new() { AccessibleName = "Acciones de la historia" };
 
@@ -58,6 +66,7 @@ internal sealed partial class Historias
     {
         var opcion = new ToolStripMenuItem(boton.Text) { Enabled = boton.Enabled };
         boton.EnabledChanged += (_, _) => opcion.Enabled = boton.Enabled;
+        boton.TextChanged += (_, _) => opcion.Text = boton.Text;
         opcion.Click += (_, _) => boton.PerformClick();
         menuHistoria.Items.Add(opcion);
     }
@@ -119,7 +128,7 @@ internal sealed partial class Historias
         var rotulo = Estilo.Texto("Buscar paciente", 10, true);
         rotulo.Margin = new Padding(0, 0, 0, 3);
         buscar.Name = "buscarPaciente";
-        buscar.AccessibleName = "Buscar paciente por nombre o cédula";
+        buscar.AccessibleName = "Buscar paciente por nombre, cédula o NSS";
         buscar.Width = 245;
         buscar.Margin = Padding.Empty;
         busqueda.Controls.AddRange([rotulo, buscar]);
@@ -136,6 +145,15 @@ internal sealed partial class Historias
         AgregarFiltro(barra, EstadoConsulta.Finalizada, "Finalizadas");
         AgregarFiltro(barra, EstadoConsulta.Impresa, "Enviadas a impresión");
         AgregarFiltro(barra, null, "Todas");
+        periodoBandeja.Margin = new Padding(7, 6, 7, 0);
+        periodoBandeja.Items.AddRange(["Todas las fechas", "Hoy", "Este turno"]);
+        periodoBandeja.SelectedIndex = (int)PeriodoBandeja.TodasLasFechas;
+        periodoBandeja.SelectedIndexChanged += (_, _) =>
+        {
+            ActualizarContadores();
+            Filtrar();
+        };
+        barra.Controls.Add(periodoBandeja);
         buscarEnTodas.Click += (_, _) => filtros.Single(filtro => filtro.Estado is null).Boton.Checked = true;
         barra.Controls.Add(buscarEnTodas);
         return barra;
@@ -180,13 +198,23 @@ internal sealed partial class Historias
     {
         internal string Clave => Admision is null ? $"h:{Atencion!.Id}" : $"d:{Admision.Id}";
         internal EstadoConsulta? Carpeta { get; init; }
+        internal EstadoTrabajoImpresion? Impresion { get; init; }
         internal EstadoConsulta Listado => Carpeta ?? Situacion;
         public string Nombre => Atencion?.Nombre ?? Admision!.Nombre;
         public string Cedula => Atencion?.Valor("cedula") ?? Admision!.Cedula;
-        public string Fecha => Clinica.FechaPresentada(Admision?.Llegada ?? Atencion!.Fecha);
+        internal string Nss => Atencion?.Valor("nss") ?? Admision!.Nss;
+        internal DateTime FechaBandeja => Admision?.Llegada ?? Atencion!.Fecha;
+        public string Fecha => Clinica.FechaPresentada(FechaBandeja);
         public string Visita => Admision is null ? "" : $"#{Admision.Visita}";
         internal EstadoConsulta Situacion => Admision?.Situacion ?? EstadoLocal(Atencion!);
-        public string Estado => Admision?.Estado ?? (Situacion switch
+        public string Estado => Impresion switch
+        {
+            EstadoTrabajoImpresion.Error => "Error de impresión",
+            EstadoTrabajoImpresion.EnCola => "En cola de impresión",
+            EstadoTrabajoImpresion.Completado => "Impresión confirmada",
+            _ => EstadoClinico
+        };
+        private string EstadoClinico => Admision?.Estado ?? (Situacion switch
         {
             EstadoConsulta.Impresa => "Enviada a impresión",
             EstadoConsulta.Finalizada => "Finalizada",
@@ -205,19 +233,30 @@ internal sealed partial class Historias
         filasBandeja = admisiones.Where(a => !a.Historia.HasValue).Select(a => new FilaHistoria(null, a))
             .Concat(atenciones.Select(a => new FilaHistoria(a, vinculadas.GetValueOrDefault(a.Id)))).ToList();
         var carpetas = archivo.Carpetas();
-        filasBandeja = filasBandeja.Select(fila => carpetas.TryGetValue(fila.Clave, out var carpeta) ? fila with { Carpeta = carpeta } : fila).ToList();
+        var trabajos = archivo.TrabajosVigentes();
+        filasBandeja = filasBandeja.Select(fila => fila with
+        {
+            Carpeta = carpetas.TryGetValue(fila.Clave, out var carpeta) ? carpeta : null,
+            Impresion = fila.Atencion is { } historia ? trabajos.GetValueOrDefault(historia.Id)?.Estado : null
+        }).ToList();
         ActualizarContadores();
         Filtrar();
     }
 
     private void ActualizarContadores()
     {
-        var cantidades = filasBandeja.CountBy(fila => fila.Listado).ToDictionary();
+        var cantidades = FilasDelPeriodo().CountBy(fila => fila.Listado).ToDictionary();
         foreach (var (estado, nombre, boton) in filtros)
         {
-            int cantidad = estado is { } situacion ? cantidades.GetValueOrDefault(situacion) : filasBandeja.Count;
+            int cantidad = estado is { } situacion ? cantidades.GetValueOrDefault(situacion) : cantidades.Values.Sum();
             boton.Text = $"{nombre} ({cantidad})";
         }
+    }
+
+    private IEnumerable<FilaHistoria> FilasDelPeriodo()
+    {
+        var ahora = Clinica.HoraHospital();
+        return filasBandeja.Where(fila => FiltroDeHistorias.Incluye(Periodo, fila.FechaBandeja, ahora));
     }
 
     private void Filtrar()
@@ -226,11 +265,10 @@ internal sealed partial class Historias
         var elegida = Seleccion;
         var seleccionadas = FilasSeleccionadas().Select(fila => fila.Clave).ToHashSet();
         var consulta = buscar.Text.Trim();
-        string cedula = consulta.Replace("-", "").Replace(" ", "");
-        var visibles = filasBandeja
+        string identificador = FiltroDeHistorias.Identificador(consulta);
+        var visibles = FilasDelPeriodo()
             .Where(fila => estadoSeleccionado is null || fila.Listado == estadoSeleccionado)
-            .Where(fila => fila.Nombre.Contains(consulta, StringComparison.CurrentCultureIgnoreCase)
-                || (cedula.Length > 0 && fila.Cedula.Contains(cedula, StringComparison.Ordinal)))
+            .Where(fila => FiltroDeHistorias.Coincide(fila.Nombre, fila.Cedula, fila.Nss, consulta, identificador))
             .ToList();
         lista.DataSource = visibles;
         RestaurarSeleccion(visibles, elegida);

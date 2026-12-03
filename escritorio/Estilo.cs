@@ -13,6 +13,7 @@ internal static class Estilo
     internal static Color EnPrincipal => SystemInformation.HighContrast ? SystemColors.HighlightText : Color.White;
     internal static Font LetraFuerte { get; } = new("Segoe UI", 11, FontStyle.Bold);
     internal static Font LetraFecha { get; } = new("Segoe UI", 12, FontStyle.Bold);
+    private static readonly Lazy<Icon> IconoGineco = new(() => new Icon(Clinica.Recurso("icono_salud.ico")));
 
     internal static void Ventana(Form ventana)
     {
@@ -20,6 +21,7 @@ internal static class Estilo
         ventana.Font = new Font("Segoe UI", 11);
         ventana.BackColor = Fondo;
         ventana.ForeColor = Tinta;
+        ventana.Icon = IconoGineco.Value;
     }
 
     internal static Label Texto(string texto, float tamano = 11, bool fuerte = false) => new()

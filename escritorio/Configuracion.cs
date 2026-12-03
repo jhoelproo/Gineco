@@ -47,14 +47,21 @@ internal sealed class Configuracion : Form
         estado.ForeColor = Estilo.Guardar;
         estado.Visible = false;
         Controls.Add(estado);
+        var barra = Estilo.Barra(DockStyle.Bottom);
+        var respaldos = Estilo.Boton("Copias de seguridad");
+        respaldos.Click += (_, _) =>
+        {
+            using var ventana = new VentanaRespaldos(archivo, usuario);
+            if (ventana.ShowDialog(this) == DialogResult.OK) DialogResult = DialogResult.Retry;
+        };
+        barra.Controls.Add(respaldos);
         if (administrarUsuarios is not null)
         {
-            var barra = Estilo.Barra(DockStyle.Bottom);
             var usuarios = Estilo.Boton("Control de usuarios");
             usuarios.Click += (_, _) => administrarUsuarios(this);
             barra.Controls.Add(usuarios);
-            Controls.Add(barra);
         }
+        Controls.Add(barra);
         Controls.Add(Estilo.Encabezado(Text, "Administra los perfiles clínicos y las sugerencias que verán los médicos."));
         perfil.SelectedIndexChanged += (_, _) => CargarPerfil();
         perfil.DataSource = archivo.LeerPerfiles();

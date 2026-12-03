@@ -6,9 +6,9 @@ namespace Gineco;
 
 internal static class Impresion
 {
-    internal static void Enviar(Atencion historia, PrinterSettings? impresora = null)
+    internal static void Enviar(Atencion historia, PrinterSettings? impresora = null, string? nombreTrabajo = null)
     {
-        using var trabajo = new PrintDocument { DocumentName = $"Historia clínica {historia.Id}", PrintController = new StandardPrintController() };
+        using var trabajo = new PrintDocument { DocumentName = nombreTrabajo ?? $"Gineco {Guid.NewGuid():N}", PrintController = new StandardPrintController() };
         if (impresora is not null) trabajo.PrinterSettings = impresora;
         if (!trabajo.PrinterSettings.IsValid)
             throw new InvalidOperationException("Elige una impresora predeterminada en Windows y vuelve a intentar.");

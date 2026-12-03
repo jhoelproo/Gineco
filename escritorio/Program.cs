@@ -182,17 +182,18 @@ internal sealed partial class Historias : Form
     private readonly Button exportar = Estilo.Boton("Exportar PDF");
     private readonly Button imprimir = Estilo.Boton("Imprimir");
     private readonly Button retirar = Estilo.Boton("Eliminar del listado");
-    private readonly TextBox buscar = new() { PlaceholderText = "Buscar por nombre o cédula", Width = 240 };
+    private readonly TextBox buscar = new() { PlaceholderText = "Nombre, cédula o NSS", Width = 240 };
     private List<Atencion> atenciones = [];
     internal bool CambioDeMedico { get; private set; }
 
     internal Historias(Archivo archivo, Medico usuario, Func<HttpClient?>? conectar = null,
         System.Drawing.Printing.PrinterSettings? impresora = null, IActualizaciones? actualizaciones = null,
-        CuentasCompartidas? cuentasCompartidas = null)
+        CuentasCompartidas? cuentasCompartidas = null, Action<string>? avisarEdicion = null)
     {
         this.archivo = archivo;
         this.usuario = usuario;
         this.cuentasCompartidas = cuentasCompartidas;
+        this.avisarEdicion = avisarEdicion;
         this.impresora = impresora;
         Estilo.Ventana(this);
         Text = "Historias clínicas";
@@ -253,6 +254,7 @@ internal sealed partial class Historias : Form
         Controls.Add(barraSuperior);
         Controls.Add(cabecera);
         PrepararRecepcion(cabecera, conectar);
+        PrepararSeguimientoImpresion();
         Recargar();
     }
 
@@ -294,24 +296,26 @@ internal sealed partial class Historias : Form
     private void ActualizarAcciones()
     {
         bool individual = lista.SelectedRows.Count == 1;
-        abrir.Enabled = individual && Seleccion is { } fila && fila.Admision?.SoloRemota != true;
-        exportar.Enabled = individual && Seleccion?.Atencion is not null;
-        imprimir.Enabled = individual && Seleccion?.Atencion?.Finalizada == true;
-        retirar.Enabled = Seleccion is not null;
+        var fila = Seleccion;
+        abrir.Enabled = individual && PuedeAbrir(fila);
+        exportar.Enabled = individual && fila?.Atencion is not null;
+        imprimir.Enabled = individual && fila?.Atencion?.Finalizada == true;
+        imprimir.Text = fila?.Impresion == EstadoTrabajoImpresion.Error ? "Reintentar impresión" : "Imprimir";
+        retirar.Enabled = fila is not null;
     }
 
-    private void AbrirSeleccion()
+    private bool PuedeAbrir(FilaHistoria? fila) => fila is not null && (fila.Admision?.SoloRemota != true || enlace is not null);
+
+    private async void AbrirSeleccion()
     {
         var fila = Seleccion;
-        if (fila is null || fila.Admision?.SoloRemota == true) return;
-        try
+        if (fila is null) return;
+        if (fila.Admision is { SoloRemota: true } remota)
         {
-            Editar(fila.Atencion ?? archivo.AbrirDerivacion(fila.Admision!.Id, usuario));
+            if (enlace is not null) await MostrarEdicionEnOtroPuesto(remota.Id);
+            return;
         }
-        catch (Exception error) when (error is SqliteException or InvalidOperationException)
-        {
-            MessageBox.Show(this, "No se pudo abrir esta atención. Actualiza la bandeja y vuelve a intentarlo.");
-        }
+        await AbrirEditor(() => fila.Atencion ?? archivo.AbrirDerivacion(fila.Admision!.Id, usuario), fila.Clave, fila.Admision?.Id);
     }
 
     private void RetirarSeleccion()
@@ -355,15 +359,11 @@ internal sealed partial class Historias : Form
         return true;
     }
 
-    private void Editar(Atencion? atencion, string? revisarCampo = null)
+    private async void Editar(Atencion? atencion, string? revisarCampo = null)
     {
-        using var editor = new Editor(archivo, usuario, atencion, imprimirAlFinalizar: true);
-        if (revisarCampo is not null) editor.Shown += (_, _) => editor.EnfocarCampo(revisarCampo);
-        var resultado = editor.ShowDialog(this);
-        Recargar();
-        if (resultado == DialogResult.OK && editor.SolicitaImpresion &&
-            atenciones.FirstOrDefault(a => a.Id == editor.HistoriaGuardada) is { } guardada)
-            Imprimir(guardada);
+        Guid? vinculada = atencion is null ? null : admisiones.FirstOrDefault(fila => fila.Historia == atencion.Id)?.Id;
+        string clave = vinculada is { } id ? $"d:{id}" : atencion is null ? $"n:{usuario.Exequatur}" : $"h:{atencion.Id}";
+        await AbrirEditor(() => atencion, clave, vinculada, revisarCampo);
     }
 
     private void Configurar()
@@ -371,7 +371,7 @@ internal sealed partial class Historias : Form
         try
         {
             using var configuracion = new Configuracion(archivo, usuario, AdministrarUsuarios);
-            configuracion.ShowDialog(this);
+            if (configuracion.ShowDialog(this) == DialogResult.Retry) Recargar();
             if (CambioDeMedico) Close();
         }
         catch (InvalidOperationException error) { MessageBox.Show(this, error.Message); }

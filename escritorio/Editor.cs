@@ -42,6 +42,7 @@ internal sealed partial class Editor : Form
     private readonly Label paciente = Estilo.Texto("", 23, true);
     private readonly Label aviso = Estilo.Texto("", 10);
     private readonly Label estadoPerfil = Estilo.Texto("", 10);
+    private readonly Label estadoReserva = Estilo.Texto("", 10);
     private readonly ComboBox navegacionCompacta = new()
     {
         Name = "seccionesVentanaReducida",
@@ -57,6 +58,7 @@ internal sealed partial class Editor : Form
     internal long HistoriaGuardada { get; private set; }
     internal bool SolicitaImpresion { get; private set; }
     private readonly bool imprimirAlFinalizar;
+    private string? impedimentoDeEdicion;
 
     internal Editor(Archivo archivo, Medico usuario, Atencion? anterior, bool imprimirAlFinalizar = false)
     {
@@ -98,6 +100,7 @@ internal sealed partial class Editor : Form
         var rueda = new RuedaDeSeccion(this, () => paginas.FirstOrDefault(pagina => pagina.Visible));
         Application.AddMessageFilter(rueda);
         Disposed += (_, _) => Application.RemoveMessageFilter(rueda);
+        PrepararAutoguardado();
     }
 
     private Control CrearCabecera()
@@ -444,7 +447,8 @@ internal sealed partial class Editor : Form
         aviso.Visible = false;
         var acciones = Estilo.Barra(DockStyle.Bottom);
         acciones.FlowDirection = FlowDirection.RightToLeft;
-        SetAccion(acciones, "Cancelar", Close);
+        SetAccion(acciones, "Cerrar", Close);
+        SetAccion(acciones, "Descartar cambios", DescartarBorrador);
         if (anterior?.Finalizada == true)
         {
             SetAccion(acciones, "Guardar corrección", () => Guardar(true), Estilo.Guardar);
@@ -462,6 +466,16 @@ internal sealed partial class Editor : Form
         acciones.Controls.Add(avanzar);
         acciones.Controls.Add(retroceder);
         pie.Controls.Add(acciones);
+        estadoBorrador.Dock = DockStyle.Top;
+        estadoBorrador.ForeColor = Estilo.Secundario;
+        estadoBorrador.Padding = new Padding(18, 2, 0, 0);
+        estadoBorrador.Visible = false;
+        pie.Controls.Add(estadoBorrador);
+        estadoReserva.Dock = DockStyle.Top;
+        estadoReserva.Padding = new Padding(18, 2, 0, 0);
+        estadoReserva.AccessibleRole = AccessibleRole.Alert;
+        estadoReserva.Visible = false;
+        pie.Controls.Add(estadoReserva);
         pie.Controls.Add(aviso);
         return pie;
     }
@@ -503,12 +517,18 @@ internal sealed partial class Editor : Form
 
     private void Guardar(bool finalizada)
     {
+        if (impedimentoDeEdicion is not null)
+        {
+            MostrarAviso(impedimentoDeEdicion);
+            return;
+        }
         try
         {
             var datos = LeerDatos();
             if (finalizada) RevisarDetalles(datos);
-            var actual = new Atencion(anterior?.Id ?? 0, anterior?.Responsable ?? usuario, fecha.Value, datos, finalizada) { Perfil = perfilAplicado };
+            var actual = HistoriaActual(datos, finalizada);
             HistoriaGuardada = archivo.Guardar(usuario, actual, anterior, motivo.Text.Trim());
+            guardadoConfirmado = true;
             SolicitaImpresion = finalizada && imprimirAlFinalizar && anterior?.Finalizada != true;
             DialogResult = DialogResult.OK;
         }
@@ -520,6 +540,16 @@ internal sealed partial class Editor : Form
         {
             MostrarAviso("No se pudo guardar la historia. Vuelve a intentarlo.");
         }
+    }
+
+    private Atencion HistoriaActual(Dictionary<string, string> datos, bool finalizada) =>
+        new(anterior?.Id ?? 0, anterior?.Responsable ?? usuario, fecha.Value, datos, finalizada) { Perfil = perfilAplicado };
+
+    internal void AvisarEdicion(string mensaje, bool impedirGuardado = false)
+    {
+        if (impedirGuardado) impedimentoDeEdicion = mensaje;
+        estadoReserva.Text = impedimentoDeEdicion ?? mensaje;
+        estadoReserva.Visible = estadoReserva.Text.Length > 0;
     }
 
     private void RevisarDetalles(Dictionary<string, string> datos)

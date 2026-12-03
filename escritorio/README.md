@@ -73,7 +73,7 @@ El botón **Actualizaciones** en la pantalla de inicio muestra la versión insta
 
 ### Publicar una versión nueva
 
-Sube el número de versión en `escritorio/Gineco.csproj` y ejecuta `./escritorio/Empaquetar.ps1` con el SDK de .NET 10. En la publicación de GitHub de esa versión, adjunta `HospitalContreras.Gineco-win-Setup.exe`, `releases.win.json` y todos los `.nupkg` referenciados por el manifiesto que generó Velopack. Publica el instalador y el manifiesto juntos en la misma etiqueta.
+Sube el número de versión en `escritorio/Gineco.csproj` y ejecuta `./escritorio/Empaquetar.ps1` con el SDK de .NET 10 y el runtime de .NET 9. Si están instalados en carpetas distintas, pasa sus ejecutables con `-Dotnet` y `-DotnetVelopack`. En la publicación de GitHub de esa versión, adjunta `HospitalContreras.Gineco-win-Setup.exe`, `releases.win.json` y todos los `.nupkg` referenciados por el manifiesto que generó Velopack. Publica el instalador y el manifiesto juntos en la misma etiqueta.
 
 ## Cambios en la beta 4
 
@@ -92,7 +92,17 @@ Para compartir los retiros de visitas de Admisión, aplica [la migración de ret
 
 ### Revisar la bandeja
 
-Gineco abre en **Pendientes**. Selecciona **En atención** para retomar un borrador, **Finalizadas** para ver historias listas para imprimir o **Enviadas a impresión** para revisar las que Windows aceptó en la cola. **Todas** permite buscar por nombre o cédula sin elegir un estado. Los contadores muestran el total de cada grupo.
+Gineco abre en **Pendientes**. Selecciona **En atención** para retomar un borrador, **Finalizadas** para ver historias listas para imprimir o **Enviadas a impresión** para revisar las que Windows aceptó en la cola. **Todas** abarca todos los estados. Los contadores muestran el total de cada grupo.
+
+La búsqueda acepta nombre, cédula o NSS. La cédula y el NSS pueden incluir guiones o espacios. **Hoy** filtra por fecha del hospital y **Este turno** usa los cortes de las 8:00 a. m. y 8:00 p. m. El turno nocturno abarca el cambio de fecha.
+
+El editor guarda una copia recuperable de los cambios cada tres segundos y al cerrar. La hora del último autoguardado aparece al pie. Al reabrir la misma historia con la misma cuenta se recupera el borrador correspondiente. **Descartar cambios** elimina esa copia después de confirmar.
+
+En **Configuración → Copias de seguridad**, el administrador puede crear un respaldo cifrado de la base local y restaurarlo con la contraseña del archivo. Al restaurar, Gineco guarda primero la base actual en una copia cifrada dentro de `%LOCALAPPDATA%\Gineco\Respaldos`.
+
+Los puestos vinculados consultan si una atención de Admisión está abierta en otro equipo. El aviso muestra el nombre del médico y la hora. Para una historia manual, el aviso funciona entre sesiones que abren la misma base local. La reserva se renueva mientras el editor está abierto y se libera al cerrar.
+
+Si Windows informa de un fallo del trabajo de impresión, la bandeja muestra **Error de impresión** y habilita **Reintentar impresión**. **Impresión confirmada** indica que Windows informó el trabajo como impreso o completado. Cuando Windows retira el trabajo de la cola sin ese estado, permanece **Enviada a impresión**.
 
 Haz clic derecho sobre una fila para abrir la historia, imprimirla o exportar el PDF según su estado. Para quitar una atención, elige **Eliminar del listado**, confirma y solicita la contraseña de una cuenta de administrador. La autorización se usa para ese retiro. La historia y su registro de auditoría se conservan.
 

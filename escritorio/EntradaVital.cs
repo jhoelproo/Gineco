@@ -2,6 +2,8 @@ using System.Text.RegularExpressions;
 
 namespace Gineco;
 
+internal sealed record EdicionVital(string Primera, string? Segunda);
+
 internal sealed class EntradaVital : FlowLayoutPanel
 {
     private readonly TextBox primera = new() { Width = 76 };
@@ -47,6 +49,14 @@ internal sealed class EntradaVital : FlowLayoutPanel
         var partes = valor.Split('/');
         primera.Text = partes[0].Trim();
         segunda.Text = partes[1].Trim();
+    }
+
+    internal EdicionVital CapturarEdicion() => new(primera.Text, segunda?.Text);
+
+    internal void RestaurarEdicion(EdicionVital valores)
+    {
+        primera.Text = valores.Primera;
+        if (segunda is not null) segunda.Text = valores.Segunda ?? "";
     }
 
     internal string Valor()

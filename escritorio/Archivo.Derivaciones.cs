@@ -6,6 +6,7 @@ internal sealed record Derivacion(Guid Id, long Visita, DateTime Llegada, Dictio
 
 internal sealed record FilaAdmision(Guid Id, long Visita, DateTime Llegada, string Nombre, string Cedula, long? Historia, EstadoConsulta Situacion)
 {
+    internal string Nss { get; init; } = "";
     public bool Impresa => Situacion == EstadoConsulta.Impresa;
     public bool SoloRemota => !Historia.HasValue && Situacion != EstadoConsulta.Pendiente;
     public string Estado => Situacion switch
@@ -64,6 +65,7 @@ internal sealed partial class Archivo
                 SELECT i.id,i.visita,i.llegada,i.nombre_original,
                        coalesce(json_extract(a.campos,'$.nombre'),r.nombre,i.nombre_original) AS nombre,
                        coalesce(json_extract(a.campos,'$.cedula'),r.cedula,json_extract(d.campos,'$.cedula'),'') AS cedula,
+                       coalesce(json_extract(a.campos,'$.nss'),r.nss,json_extract(d.campos,'$.nss'),'') AS nss,
                        d.historia,
                        CASE WHEN d.version_impresa=a.version THEN 3 WHEN a.finalizada=1 THEN 2
                             WHEN d.historia IS NOT NULL THEN 1 ELSE coalesce(r.estado,0) END AS estado,
@@ -80,7 +82,7 @@ internal sealed partial class Archivo
                 ) AS posicion
                 FROM filas
             )
-            SELECT id,visita,llegada,nombre,cedula,historia,estado
+            SELECT id,visita,llegada,nombre,cedula,historia,estado,nss
             FROM ordenadas WHERE NOT retirada AND (historia IS NOT NULL OR posicion=1)
             ORDER BY estado ASC,llegada DESC,visita DESC
             """, null);
@@ -89,7 +91,8 @@ internal sealed partial class Archivo
         while (filas.Read())
         {
             bandeja.Add(new(Guid.Parse(filas.GetString(0)), filas.GetInt64(1), filas.GetDateTime(2), filas.GetString(3), filas.GetString(4),
-                filas.IsDBNull(5) ? null : filas.GetInt64(5), (EstadoConsulta)filas.GetInt32(6)));
+                filas.IsDBNull(5) ? null : filas.GetInt64(5), (EstadoConsulta)filas.GetInt32(6))
+            { Nss = filas.GetString(7) });
         }
         return bandeja;
     }
@@ -133,7 +136,7 @@ internal sealed partial class Archivo
         return campos;
     }
 
-    internal void RegistrarImpresion(Atencion historia)
+    internal void RegistrarImpresion(Atencion historia, TrabajoImpresion? trabajo = null)
     {
         using var tx = conexion.BeginTransaction();
         using var orden = Comando("""
@@ -144,6 +147,7 @@ internal sealed partial class Archivo
         if (orden.ExecuteNonQuery() == 1) EncolarCambio(historia.Id, tx);
         else if (!RegistrarImpresionLocal(historia, tx))
             throw new InvalidOperationException("La versión impresa ya no coincide con la historia actual.");
+        if (trabajo is not null) RegistrarTrabajoDeImpresion(trabajo, tx);
         tx.Commit();
     }
 

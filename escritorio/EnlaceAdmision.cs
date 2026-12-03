@@ -16,6 +16,22 @@ internal sealed class EnlaceAdmision(HttpClient cliente, string? tokenRetiro = n
 
     internal static string? TokenRetiro() => LeerConfiguracion("GINECO_TOKEN_CONSULTA_ADMIN");
 
+    internal async Task<OcupacionDeEdicion?> ReservarEdicion(Guid derivacion, Guid llave, string medico, CancellationToken token)
+    {
+        using var respuesta = await cliente.PostAsJsonAsync("reservar_edicion_consulta",
+            new { id_derivacion = derivacion, llave_edicion = llave, nombre_medico = medico }, token);
+        if (respuesta.StatusCode == HttpStatusCode.NotFound) return null;
+        respuesta.EnsureSuccessStatusCode();
+        return await respuesta.Content.ReadFromJsonAsync<OcupacionDeEdicion>(token);
+    }
+
+    internal async Task LiberarEdicion(Guid derivacion, Guid llave, CancellationToken token)
+    {
+        using var respuesta = await cliente.PostAsJsonAsync("liberar_edicion_consulta",
+            new { id_derivacion = derivacion, llave_edicion = llave }, token);
+        if (respuesta.StatusCode != HttpStatusCode.NotFound) respuesta.EnsureSuccessStatusCode();
+    }
+
     internal static string? TokenConsultaEn(string proyecto) =>
         string.Equals(LeerConfiguracion("GINECO_PROYECTO"), proyecto, StringComparison.Ordinal)
             ? LeerConfiguracion("GINECO_TOKEN_CONSULTA")
@@ -62,13 +78,18 @@ internal sealed class EnlaceAdmision(HttpClient cliente, string? tokenRetiro = n
             if (escritura.StatusCode == HttpStatusCode.NotFound) return (false, false, false);
             escritura.EnsureSuccessStatusCode();
         }
-        using var respuesta = await cliente.PostAsJsonAsync("leer_cambios_consulta", new { desde = archivo.UltimoCambioRecibido() }, cancelacion);
+        using var moderna = await cliente.PostAsJsonAsync("leer_cambios_consulta_con_nss",
+            new { desde = archivo.UltimoCambioConNss() }, cancelacion);
+        bool conNss = moderna.StatusCode != HttpStatusCode.NotFound;
+        using var anterior = conNss ? null : await cliente.PostAsJsonAsync("leer_cambios_consulta",
+            new { desde = archivo.UltimoCambioRecibido() }, cancelacion);
+        var respuesta = anterior ?? moderna;
         if (respuesta.StatusCode == HttpStatusCode.NotFound) return (false, false, false);
         respuesta.EnsureSuccessStatusCode();
         var cambios = await respuesta.Content.ReadFromJsonAsync<List<CambioConsulta>>(cancelacion)
             ?? throw new InvalidDataException("El servidor no devolvió el listado de cambios.");
         cancelacion.ThrowIfCancellationRequested();
-        return (true, archivo.IntegrarCambios(cambios, pendientes),
+        return (true, archivo.IntegrarCambios(cambios, pendientes, conNss),
             cambios.Count < LimitePorLote && pendientes.Count < LimitePorLote);
     }
 

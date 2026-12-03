@@ -38,6 +38,9 @@ internal sealed partial class Archivo : IDisposable
         InicializarDerivaciones();
         InicializarRetiros();
         InicializarSincronizacionListado();
+        InicializarBorradores();
+        InicializarEdiciones();
+        InicializarImpresiones();
     }
 
     private SqliteCommand Comando(string sql, SqliteTransaction? transaccion, params (string, object?)[] parametros)
@@ -172,6 +175,7 @@ internal sealed partial class Archivo : IDisposable
             ("$motivo", motivo), ("$anterior", anterior is null ? null : JsonSerializer.Serialize(anterior)));
         revision.ExecuteNonQuery();
         EncolarCambio(id, transaccion);
+        DescartarBorrador(autor, anterior, transaccion);
         transaccion.Commit();
         return id;
     }

@@ -135,7 +135,7 @@ internal sealed partial class Historias
     {
         if (e.RowIndex < 0 || lista.Columns[e.ColumnIndex].DataPropertyName != nameof(FilaHistoria.Estado) ||
             lista.Rows[e.RowIndex].DataBoundItem is not FilaHistoria fila || SystemInformation.HighContrast) return;
-        var fondo = fila.Situacion switch
+        var fondo = fila.Impresion == EstadoTrabajoImpresion.Error ? Color.MistyRose : fila.Situacion switch
         {
             EstadoConsulta.Pendiente => Color.LemonChiffon,
             EstadoConsulta.EnAtencion => Color.AliceBlue,
@@ -153,15 +153,20 @@ internal sealed partial class Historias
         var respuesta = revision.ShowDialog(this);
         if (respuesta == DialogResult.Retry) Editar(historia, revision.CampoParaRevisar);
         if (respuesta != DialogResult.OK) return;
-        try { Impresion.Enviar(preparada.Atencion, impresora); }
+        var configurada = impresora ?? new PrinterSettings();
+        var trabajo = new TrabajoImpresion(historia.Id, historia.Version, configurada.PrinterName, $"Gineco {Guid.NewGuid():N}",
+            DateTimeOffset.UtcNow, configurada.PrintToFile ? EstadoTrabajoImpresion.Aceptado : EstadoTrabajoImpresion.EnCola);
+        try { Impresion.Enviar(preparada.Atencion, configurada, trabajo.Documento); }
         catch (Exception error) when (error is InvalidPrinterException or InvalidOperationException or Win32Exception or ExternalException or IOException)
         {
-            MessageBox.Show(this, "La historia está guardada. Comprueba la impresora y pulsa Imprimir para reintentar.", "Impresión");
+            try { archivo.RegistrarTrabajoDeImpresion(trabajo with { Estado = EstadoTrabajoImpresion.Error, Documento = "" }); Recargar(); }
+            catch (SqliteException) { }
+            MessageBox.Show(this, "La historia está guardada. Comprueba la impresora y pulsa Reintentar impresión.", "Impresión");
             return;
         }
         try
         {
-            archivo.RegistrarImpresion(historia);
+            archivo.RegistrarImpresion(historia, trabajo);
             Recargar();
             resultados.Text = "Enviada a la impresora";
         }
