@@ -30,7 +30,7 @@ internal sealed class Registro : Form
         if (administrador.SelectedItem is not Medico elegido ||
             archivo.Entrar(elegido.Exequatur, elegido.Nombre, autorizacion.Text) is not { Administrador: true } autor)
         {
-            MessageBox.Show(this, "Verifica las credenciales del administrador.");
+            MessageBox.Show(this, "Verifica las credenciales del administrador.", this.Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
         autorizacion.Clear();
@@ -43,11 +43,11 @@ internal sealed class Registro : Form
         }
         catch (Microsoft.Data.Sqlite.SqliteException)
         {
-            MessageBox.Show(this, "No se pudo registrar la cuenta. Comprueba si el exequátur ya existe.");
+            MessageBox.Show(this, "No se pudo registrar la cuenta. Comprueba si el exequátur ya existe.", this.Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException)
         {
-            MessageBox.Show(this, error.Message);
+            MessageBox.Show(this, error.Message, this.Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
     }
 }

@@ -6,14 +6,13 @@ internal sealed partial class Historias
     private readonly System.Windows.Forms.Timer revisionRespaldo = new() { Interval = 60 * 60 * 1000 };
     private bool respaldando;
 
-    private void PrepararRespaldoAutomatico(Control cabecera)
+    private void PrepararRespaldoAutomatico()
     {
         avisoSeguridad.Name = "avisoSeguridad";
         avisoSeguridad.ForeColor = SystemInformation.HighContrast ? Estilo.Tinta : Color.FromArgb(155, 47, 34);
         avisoSeguridad.AccessibleRole = AccessibleRole.Alert;
-        avisoSeguridad.MaximumSize = new Size(900, 0);
-        avisoSeguridad.Visible = false;
-        cabecera.Controls.Add(avisoSeguridad);
+        avisoSeguridad.MaximumSize = new Size(1100, 0);
+
         revisionRespaldo.Tick += async (_, _) => await Respaldar();
         Shown += async (_, _) => { revisionRespaldo.Start(); await Respaldar(); };
         Disposed += (_, _) => revisionRespaldo.Dispose();
@@ -55,6 +54,6 @@ internal sealed partial class Historias
             avisos.Add("La base clínica de este equipo no está cifrada: Windows no permite EFS aquí. Activa BitLocker en el disco.");
         AvisoSeguridad = string.Join(Environment.NewLine, avisos.Select(aviso => "⚠ " + aviso));
         avisoSeguridad.Text = AvisoSeguridad;
-        avisoSeguridad.Visible = avisos.Count > 0;
+        bannerSeguridad.Visible = avisos.Count > 0;
     }
 }

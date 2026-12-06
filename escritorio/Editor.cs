@@ -101,6 +101,7 @@ internal sealed partial class Editor : Form
         Application.AddMessageFilter(rueda);
         Disposed += (_, _) => Application.RemoveMessageFilter(rueda);
         PrepararAutoguardado();
+        PrepararAtajos();
     }
 
     private Control CrearCabecera()
@@ -154,13 +155,14 @@ internal sealed partial class Editor : Form
         navegacion.ItemHeight = 38;
         navegacion.Items.AddRange(Secciones);
         navegacion.DrawItem += DibujarSeccion;
+        titulo.Text = "Secciones · avance";
         navegacion.SelectedIndexChanged += (_, _) => MostrarSeccion();
         lateral.Controls.Add(navegacion);
         lateral.Controls.Add(titulo);
         return lateral;
     }
 
-    private static void DibujarSeccion(object? remitente, DrawItemEventArgs evento)
+    private void DibujarSeccion(object? remitente, DrawItemEventArgs evento)
     {
         if (evento.Index < 0) return;
         bool seleccionada = evento.State.HasFlag(DrawItemState.Selected);
@@ -172,10 +174,15 @@ internal sealed partial class Editor : Form
             using var indicador = new SolidBrush(Estilo.Principal);
             evento.Graphics.FillRectangle(indicador, evento.Bounds.X, evento.Bounds.Y, 3, evento.Bounds.Height);
         }
-        var texto = new Rectangle(evento.Bounds.X + 12, evento.Bounds.Y, evento.Bounds.Width - 20, evento.Bounds.Height);
+        var (marca, colorMarca) = MarcaDeSeccion(evento.Index);
+        const int anchoMarca = 44;
+        var texto = new Rectangle(evento.Bounds.X + 12, evento.Bounds.Y, evento.Bounds.Width - 20 - anchoMarca, evento.Bounds.Height);
         var color = contrasteAlto ? Estilo.EnPrincipal : Estilo.Tinta;
         TextRenderer.DrawText(evento.Graphics, Secciones[evento.Index], seleccionada ? Estilo.LetraFuerte : evento.Font, texto, color,
             TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        var zonaMarca = new Rectangle(evento.Bounds.Right - anchoMarca - 6, evento.Bounds.Y, anchoMarca, evento.Bounds.Height);
+        TextRenderer.DrawText(evento.Graphics, marca, Estilo.LetraFuerte, zonaMarca, contrasteAlto ? Estilo.EnPrincipal : colorMarca,
+            TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
         evento.DrawFocusRectangle();
     }
 
@@ -278,6 +285,7 @@ internal sealed partial class Editor : Form
     private SeleccionClinica AgregarSeleccion(FlowLayoutPanel pagina, string clave, string etiqueta, string[] opciones)
     {
         var seleccion = new SeleccionClinica(clave, opciones, valoresIniciales.GetValueOrDefault(clave, ""));
+        seleccion.Editada += (_, _) => navegacion.Invalidate();
         selecciones.Add(clave, seleccion);
         Estilo.Campo(pagina, etiqueta, seleccion);
         return seleccion;
@@ -348,7 +356,11 @@ internal sealed partial class Editor : Form
     {
         var entrada = new EntradaVital(clave, etiqueta, valoresIniciales.GetValueOrDefault(clave, "")) { Name = clave };
         vitales.Add(clave, entrada);
-        entrada.Editada += (_, _) => aviso.Visible = false;
+        entrada.Editada += (_, _) =>
+        {
+            aviso.Visible = false;
+            navegacion.Invalidate();
+        };
         Estilo.Campo(Celda(columnas), etiqueta, entrada);
     }
 
@@ -427,7 +439,11 @@ internal sealed partial class Editor : Form
             tabla.ClientSizeChanged += (_, _) => entrada.Width = Math.Max(110, tabla.Width / tabla.ColumnCount - 27);
         else
             AdaptarAncho(panel, entrada);
-        entrada.TextChanged += (_, _) => aviso.Visible = false;
+        entrada.TextChanged += (_, _) =>
+        {
+            aviso.Visible = false;
+            navegacion.Invalidate();
+        };
         campos.Add(clave, entrada);
         Estilo.Campo(panel, etiqueta, entrada);
     }
@@ -451,20 +467,23 @@ internal sealed partial class Editor : Form
         SetAccion(acciones, "Descartar cambios", DescartarBorrador);
         if (anterior?.Finalizada == true)
         {
-            SetAccion(acciones, "Guardar corrección", () => Guardar(true), Estilo.Guardar);
+            ayudas.SetToolTip(SetAccion(acciones, "Guardar corrección", () => Guardar(true), Estilo.Guardar), "Guardar la corrección con su motivo (Ctrl+S)");
             motivo.PlaceholderText = "Motivo de la corrección";
             motivo.AccessibleName = "Motivo de la corrección";
             acciones.Controls.Add(motivo);
         }
         else
         {
-            SetAccion(acciones, imprimirAlFinalizar ? "Finalizar e imprimir" : "Finalizar", () => Guardar(true), Estilo.Principal);
-            SetAccion(acciones, "Guardar borrador", () => Guardar(false), Estilo.Guardar);
+            ayudas.SetToolTip(SetAccion(acciones, imprimirAlFinalizar ? "Finalizar e imprimir" : "Finalizar", () => Guardar(true), Estilo.Principal),
+                "Cerrar la atención. Los cambios posteriores requerirán un motivo (Ctrl+Enter)");
+            ayudas.SetToolTip(SetAccion(acciones, "Guardar borrador", () => Guardar(false), Estilo.Guardar), "Guardar sin finalizar (Ctrl+S)");
         }
         retroceder.Click += (_, _) => navegacion.SelectedIndex--;
         avanzar.Click += (_, _) => navegacion.SelectedIndex++;
         acciones.Controls.Add(avanzar);
         acciones.Controls.Add(retroceder);
+        ayudas.SetToolTip(avanzar, "Sección siguiente (Ctrl+Av Pág)");
+        ayudas.SetToolTip(retroceder, "Sección anterior (Ctrl+Re Pág)");
         pie.Controls.Add(acciones);
         estadoBorrador.Dock = DockStyle.Top;
         estadoBorrador.ForeColor = Estilo.Secundario;
@@ -480,11 +499,12 @@ internal sealed partial class Editor : Form
         return pie;
     }
 
-    private static void SetAccion(Control barra, string texto, Action ejecutar, Color? color = null)
+    private static Button SetAccion(Control barra, string texto, Action ejecutar, Color? color = null)
     {
         var boton = Estilo.Boton(texto, color);
         boton.Click += (_, _) => ejecutar();
         barra.Controls.Add(boton);
+        return boton;
     }
 
     private Dictionary<string, string> LeerDatos(bool exigirNombre = true, bool validarSignos = true)
@@ -499,6 +519,7 @@ internal sealed partial class Editor : Form
         {
             navegacion.SelectedIndex = 0;
             campos["nombre"].Focus();
+            MarcarError(campos["nombre"]);
             throw new ArgumentException("Escribe el nombre completo de la paciente.");
         }
         foreach (var (clave, entrada) in vitales)
@@ -509,6 +530,7 @@ internal sealed partial class Editor : Form
             {
                 navegacion.SelectedIndex = 3;
                 entrada.SelectNextControl(null, true, true, true, false);
+                entrada.MarcarError();
                 throw;
             }
         }
@@ -558,6 +580,7 @@ internal sealed partial class Editor : Form
         {
             navegacion.SelectedIndex = 1;
             campos[pendiente.Campo].Focus();
+            MarcarError(campos[pendiente.Campo]);
             throw new ArgumentException(pendiente.Mensaje);
         }
         if (laboratorios.FaltaDetalle)

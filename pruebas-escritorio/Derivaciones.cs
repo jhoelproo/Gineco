@@ -72,7 +72,7 @@ public sealed class Derivaciones
                 Assert.Equal(Eva.Nombre, final.Responsable.Nombre);
                 Assert.Throws<InvalidOperationException>(() => a.RegistrarImpresion(historia));
                 a.RegistrarImpresion(final);
-                Assert.Equal("Enviada a impresión", a.Bandeja().Single().Estado);
+                Assert.Equal("Impresa", a.Bandeja().Single().Estado);
             }
             using var reabierto = new Archivo(ruta);
             Assert.Equal(0, reabierto.Recibir([d]));

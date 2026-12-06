@@ -25,7 +25,7 @@ internal sealed partial class Historias
         }
         catch (Exception error) when (error is SqliteException or InvalidOperationException)
         {
-            if (!IsDisposed) MessageBox.Show(this, "No se pudo abrir esta atención. Actualiza la bandeja y vuelve a intentarlo.");
+            if (!IsDisposed) MessageBox.Show(this, "No se pudo abrir esta atención. Actualiza la bandeja y vuelve a intentarlo.", this.Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
         finally
         {

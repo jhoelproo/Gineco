@@ -24,6 +24,7 @@ internal sealed partial class Historias
     {
         conexion.AutoSize = true;
         conexion.ForeColor = Estilo.Secundario;
+        conexion.Margin = new Padding(0, 3, 0, 0);
         cabecera.Controls.Add(conexion);
         ultimaSincronizacion = archivo.UltimaSincronizacion();
         try
@@ -103,6 +104,14 @@ internal sealed partial class Historias
     private void MostrarConexion(string estado)
     {
         if (IsDisposed) return;
+        puntoConexion.ForeColor = estado switch
+        {
+            "Admisión conectada" => Estilo.Exito,
+            _ when estado.Contains("sin conexión", StringComparison.Ordinal) || estado.Contains("requiere", StringComparison.Ordinal) => Estilo.Peligro,
+            _ when estado.Contains("sin configurar", StringComparison.Ordinal) => Estilo.Secundario,
+            _ => Estilo.Atencion
+        };
+        ayudas.SetToolTip(conexion, estado);
         conexion.Text = ultimaSincronizacion is { } instante
             ? $"{estado} · Última sincronización {Clinica.FechaPresentada(Clinica.HoraHospital(instante))}"
             : estado;
@@ -172,7 +181,7 @@ internal sealed partial class Historias
         }
         catch (Exception error) when (error is SqliteException or InvalidOperationException)
         {
-            MessageBox.Show(this, "Windows aceptó la impresión. No se pudo actualizar el estado. Comprueba la cola antes de reimprimir.");
+            MessageBox.Show(this, "Windows aceptó la impresión. No se pudo actualizar el estado. Comprueba la cola antes de reimprimir.", this.Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
     }
 }

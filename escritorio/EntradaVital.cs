@@ -95,6 +95,26 @@ internal sealed class EntradaVital : FlowLayoutPanel
         advertencia.Visible = advertencia.Text.Length > 0;
     }
 
+    /// <summary>Resalta las casillas hasta que se vuelvan a editar.</summary>
+    internal void MarcarError()
+    {
+        if (SystemInformation.HighContrast) return;
+        foreach (var cuadro in Controls.OfType<TextBox>())
+        {
+            cuadro.BackColor = Estilo.FondoPeligro;
+            void Limpiar(object? remitente, EventArgs evento)
+            {
+                foreach (var otro in Controls.OfType<TextBox>()) otro.BackColor = SystemColors.Window;
+                cuadro.TextChanged -= Limpiar;
+            }
+            cuadro.TextChanged += Limpiar;
+        }
+    }
+
+    internal bool TieneValor => primera.Text.Trim().Length > 0;
+
+    internal bool Imposible => advertencia.Text.StartsWith('⚠');
+
     internal EdicionVital CapturarEdicion() => new(primera.Text, segunda?.Text);
 
     internal void RestaurarEdicion(EdicionVital valores)

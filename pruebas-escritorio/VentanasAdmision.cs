@@ -182,9 +182,9 @@ public sealed partial class Ventanas
                 dialogos.Start();
                 Descendientes(ventana).OfType<Button>().Single(b => b.Text == "Abrir historia").PerformClick();
                 Assert.Equal(1, revisiones);
-                Assert.Equal("Enviada a impresión", archivo.Bandeja().Single().Estado);
-                FiltroDeBandeja(ventana, "Enviadas a impresión").Checked = true;
-                Assert.Equal("Enviada a impresión", Descendientes(ventana).OfType<DataGridView>().Single().CurrentRow!.Cells[4].FormattedValue);
+                Assert.Equal("Impresa", archivo.Bandeja().Single().Estado);
+                FiltroDeBandeja(ventana, "Impresas").Checked = true;
+                Assert.Equal("Impresa", Descendientes(ventana).OfType<DataGridView>().Single().CurrentRow!.Cells[4].FormattedValue);
                 using var documento = PdfSharp.Pdf.IO.PdfReader.Open(salida, PdfSharp.Pdf.IO.PdfDocumentOpenMode.Import);
                 Assert.Equal(1, documento.PageCount);
                 Assert.Equal(612, documento.Pages[0].Width.Point, 1);

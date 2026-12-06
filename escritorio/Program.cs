@@ -147,7 +147,7 @@ internal sealed class Cuenta : Form
             if (dialogo.ShowDialog(this) != DialogResult.OK) return;
             ConfigurarSugerencias(archivo.UsuariosActivos());
             clave.Clear();
-            MessageBox.Show(this, "Cuenta registrada. Ya puedes iniciar sesión.");
+            MessageBox.Show(this, "Cuenta registrada. Ya puedes iniciar sesión.", this.Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
             exequatur.Focus();
         };
         opciones.Controls.Add(registro);
@@ -187,8 +187,8 @@ internal sealed partial class Historias : Form
     private readonly Button abrir = Estilo.Boton("Abrir historia", Estilo.Principal);
     private readonly Button exportar = Estilo.Boton("Exportar PDF");
     private readonly Button imprimir = Estilo.Boton("Imprimir");
-    private readonly Button retirar = Estilo.Boton("Eliminar del listado");
-    private readonly TextBox buscar = new() { PlaceholderText = "Nombre, cédula o NSS", Width = 240 };
+    private readonly Button retirar = Estilo.BotonPeligro("Eliminar del listado");
+    private readonly TextBox buscar = new() { PlaceholderText = "Nombre, cédula o NSS  (Ctrl+F)", Width = 240 };
     private List<Atencion> atenciones = [];
     internal bool CambioDeMedico { get; private set; }
 
@@ -208,40 +208,25 @@ internal sealed partial class Historias : Form
         ClientSize = new Size(1020, 620);
         MinimumSize = new Size(780, 540);
 
-        var cabecera = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Top,
-            AutoSize = true,
-            Padding = new Padding(18, 11, 18, 10),
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false
-        };
-        var servicio = Estilo.Texto("Emergencia ginecológica", 10, true);
-        servicio.ForeColor = Estilo.Principal;
-        cabecera.Controls.Add(servicio);
-        cabecera.Controls.Add(Estilo.Texto("Historias clínicas", 26, true));
+        var cabecera = CrearCabecera(verificarClave is not null);
         var acciones = Estilo.Barra(DockStyle.Top);
-        Accion(acciones, "Nueva historia", () => Editar(null), Estilo.Principal);
-        Accion(acciones, "Cambiar médico", () => { CambioDeMedico = true; Close(); });
+        var nueva = Estilo.Boton("Nueva historia", Estilo.Principal);
+        nueva.Click += (_, _) => Editar(null);
+        acciones.Controls.Add(nueva);
+        ayudas.SetToolTip(nueva, "Crear una historia clínica (Ctrl+N)");
         Button? configuracion = null;
         if (usuario.Administrador)
         {
             var alta = Estilo.Boton("Registrar médico");
             alta.Click += async (_, _) => await Alta(alta);
             acciones.Controls.Add(alta);
+            ayudas.SetToolTip(alta, "Crear la cuenta de un médico");
             configuracion = Estilo.Boton("Configuración");
             configuracion.Click += (_, _) => Configurar();
         }
-        var barraSuperior = CrearBarraSuperior(acciones, configuracion);
-        var pie = Estilo.Barra(DockStyle.Bottom);
-        resultados.Margin = new Padding(0, 12, 18, 0);
-        pie.Controls.Add(resultados);
-        pie.Controls.Add(abrir);
-        pie.Controls.Add(imprimir);
-        pie.Controls.Add(exportar);
-        pie.Controls.Add(retirar);
+        var barraSuperior = CrearBarraSuperior(acciones, configuracion, actualizaciones);
+        var pie = CrearPie();
         retirar.Click += (_, _) => RetirarSeleccion();
-        if (actualizaciones is not null) PrepararActualizaciones(pie, actualizaciones);
         abrir.Click += (_, _) => AbrirSeleccion();
         imprimir.Click += (_, _) => { if (Seleccion?.Atencion is { } a) Imprimir(a); };
         exportar.Click += (_, _) => { if (Seleccion?.Atencion is { } a) Exportar(a); };
@@ -251,6 +236,7 @@ internal sealed partial class Historias : Form
         lista.KeyDown += AbrirConTeclado;
         lista.SelectionChanged += (_, _) => ActualizarAcciones();
         buscar.TextChanged += (_, _) => Filtrar();
+        PrepararAtajos();
 
         var marco = new Panel { Dock = DockStyle.Fill, Padding = new Padding(18, 10, 18, 10) };
         marco.Controls.Add(lista);
@@ -259,9 +245,10 @@ internal sealed partial class Historias : Form
         Controls.Add(CrearFiltros());
         Controls.Add(pie);
         Controls.Add(barraSuperior);
+        Controls.Add(CrearBannerSeguridad());
         Controls.Add(cabecera);
-        PrepararRecepcion(cabecera, conectar);
-        PrepararRespaldoAutomatico(cabecera);
+        PrepararRecepcion(estadoConexion, conectar);
+        PrepararRespaldoAutomatico();
         PrepararSeguimientoImpresion();
         PrepararBloqueo(verificarClave, limiteInactividad, detectorActividad);
         Recargar();
@@ -285,9 +272,7 @@ internal sealed partial class Historias : Form
         paciente.DefaultCellStyle.Font = Estilo.LetraFecha;
         lista.Columns.Add(paciente);
         lista.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Cédula", DataPropertyName = nameof(FilaHistoria.Cedula), FillWeight = 17, MinimumWidth = 120 });
-        var fecha = new DataGridViewTextBoxColumn { HeaderText = "Fecha y hora", DataPropertyName = nameof(FilaHistoria.Fecha), FillWeight = 25, MinimumWidth = 184 };
-        fecha.DefaultCellStyle.Font = Estilo.LetraFecha;
-        lista.Columns.Add(fecha);
+        lista.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Fecha y hora", DataPropertyName = nameof(FilaHistoria.Fecha), FillWeight = 25, MinimumWidth = 184 });
         lista.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Admisión", DataPropertyName = nameof(FilaHistoria.Visita), FillWeight = 12, MinimumWidth = 87 });
         lista.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Estado", DataPropertyName = nameof(FilaHistoria.Estado), FillWeight = 24, MinimumWidth = 163 });
         lista.CellFormatting += ColorearEstado;
@@ -384,7 +369,7 @@ internal sealed partial class Historias : Form
             if (CambioDeMedico) Close();
             else MostrarAvisoSeguridad();
         }
-        catch (InvalidOperationException error) { MessageBox.Show(this, error.Message); }
+        catch (InvalidOperationException error) { MessageBox.Show(this, error.Message, this.Text, MessageBoxButtons.OK, MessageBoxIcon.Information); }
     }
 
     private void AdministrarUsuarios(Form origen)
@@ -427,8 +412,17 @@ internal sealed partial class Historias : Form
         using var alta = new Cuenta("Alta de médico");
         if (alta.ShowDialog(this) != DialogResult.OK) return;
         try { archivo.Alta(usuario, alta.Exequatur, alta.Nombre, alta.Clave, alta.Matricula, alta.Especialidad); }
-        catch (SqliteException) { MessageBox.Show(this, "No se pudo crear la cuenta. Verifica si el usuario ya existe."); }
-        catch (InvalidOperationException error) { MessageBox.Show(this, error.Message); }
+        catch (SqliteException) { MessageBox.Show(this, "No se pudo crear la cuenta. Verifica si el usuario ya existe.", this.Text, MessageBoxButtons.OK, MessageBoxIcon.Information); }
+        catch (InvalidOperationException error) { MessageBox.Show(this, error.Message, this.Text, MessageBoxButtons.OK, MessageBoxIcon.Information); }
+    }
+
+    internal static string NombrePdf(Atencion atencion)
+    {
+        var invalidos = Path.GetInvalidFileNameChars();
+        string paciente = string.Join("-", new string(atencion.Nombre.Select(letra => invalidos.Contains(letra) ? ' ' : letra).ToArray())
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        if (paciente.Length > 60) paciente = paciente[..60];
+        return $"{atencion.Fecha:yyyy-MM-dd}_{(paciente.Length > 0 ? paciente : "Paciente")}_Historia-{atencion.Id}.pdf";
     }
 
     private void Exportar(Atencion atencion)
@@ -441,7 +435,7 @@ internal sealed partial class Historias : Form
             if (respuesta == DialogResult.Retry) Editar(atencion, revision.CampoParaRevisar);
             if (respuesta != DialogResult.OK) return;
         }
-        using var selector = new SaveFileDialog { Filter = "Documento PDF (*.pdf)|*.pdf", FileName = $"Historia-{atencion.Id}.pdf" };
+        using var selector = new SaveFileDialog { Filter = "Documento PDF (*.pdf)|*.pdf", FileName = NombrePdf(atencion) };
         if (selector.ShowDialog(this) != DialogResult.OK) return;
         try
         {
@@ -451,7 +445,7 @@ internal sealed partial class Historias : Form
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
-            MessageBox.Show(this, "Comprueba que la carpeta permita escribir y que Windows tenga un visor PDF asociado.");
+            MessageBox.Show(this, "Comprueba que la carpeta permita escribir y que Windows tenga un visor PDF asociado.", this.Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
     }
 }

@@ -419,7 +419,7 @@ public sealed partial class Ventanas
             ventana.Controls.Find("buscarPaciente", true).Single().Text = "123-45 67";
             var tabla = Assert.Single(Descendientes(ventana).OfType<DataGridView>());
             var fila = Assert.Single(tabla.Rows.Cast<DataGridViewRow>());
-            Assert.Equal("Error de impresión", fila.Cells[4].Value);
+            Assert.Equal("Impresión fallida", fila.Cells[4].Value);
             Assert.Contains(Descendientes(ventana).OfType<Button>(), boton => boton.Text == "Reintentar impresión" && boton.Enabled);
             using var icono = new Icon(Clinica.Recurso("icono_salud.ico"));
             using var esperado = icono.ToBitmap();
@@ -446,14 +446,14 @@ public sealed partial class Ventanas
             ventana.Show();
             FiltroDeBandeja(ventana, "Todas").Checked = true;
             var tabla = Assert.Single(Descendientes(ventana).OfType<DataGridView>());
-            Assert.Equal("En cola de impresión", tabla.Rows[0].Cells[4].Value);
+            Assert.Equal("Imprimiendo…", tabla.Rows[0].Cells[4].Value);
 
             await ventana.ActualizarColaDeImpresion(_ => throw new System.ComponentModel.Win32Exception(5));
-            Assert.Equal("En cola de impresión", tabla.Rows[0].Cells[4].Value);
-            await VerEstado(null, "En cola de impresión");
-            await VerEstado(EstadoColaWindows.SinPapel, "Error de impresión");
-            await VerEstado(EstadoColaWindows.Pausado, "En cola de impresión");
-            await VerEstado(EstadoColaWindows.Completado, "Impresión confirmada");
+            Assert.Equal("Imprimiendo…", tabla.Rows[0].Cells[4].Value);
+            await VerEstado(null, "Imprimiendo…");
+            await VerEstado(EstadoColaWindows.SinPapel, "Impresión fallida");
+            await VerEstado(EstadoColaWindows.Pausado, "Imprimiendo…");
+            await VerEstado(EstadoColaWindows.Completado, "Impresa ✓");
 
             async Task VerEstado(EstadoColaWindows? estado, string texto)
             {

@@ -247,3 +247,71 @@ public sealed partial class Ventanas
         finally { carpeta.Delete(true); }
     }
 }
+
+public sealed partial class Ventanas
+{
+    [Fact]
+    public Task LaBandejaMuestraLaSesionYSeparaLaAccionDestructiva()
+    {
+        return EnVentana(() =>
+        {
+            using var archivo = new Archivo(":memory:");
+            var (admin, medico) = AdministracionDeUsuarios.CrearCuentas(archivo);
+            using var bandeja = new Historias(archivo, medico, verificarClave: _ => true);
+            bandeja.Show();
+            var sesion = Descendientes(bandeja).Single(control => control.Name == "sesionActiva");
+            Assert.Contains(Descendientes(sesion).OfType<Label>(), etiqueta => etiqueta.Text == medico.Nombre);
+            Assert.Contains(Descendientes(sesion).OfType<Label>(), etiqueta => etiqueta.Text.StartsWith("Médico"));
+            Assert.Contains(Descendientes(sesion).OfType<Button>(), boton => boton.Text == "Cambiar médico");
+            Assert.Contains(Descendientes(sesion).OfType<Button>(), boton => boton.Text == "Bloquear");
+            var pie = Descendientes(bandeja).Single(control => control.Name == "accionesHistoria");
+            var eliminar = Descendientes(pie).OfType<Button>().Single(boton => boton.Text == "Eliminar del listado");
+            var abrir = Descendientes(pie).OfType<Button>().Single(boton => boton.Text == "Abrir historia");
+            Assert.NotSame(eliminar.Parent, abrir.Parent);
+            Assert.True(eliminar.Left < abrir.Left);
+            Assert.DoesNotContain(Descendientes(bandeja).OfType<Control>(), control => control.Name == "configurarRespaldo");
+
+            using var bandejaAdmin = new Historias(archivo, admin);
+            bandejaAdmin.Show();
+            Assert.True(Descendientes(bandejaAdmin).Single(control => control.Name == "bannerSeguridad").Visible);
+            Assert.Contains(Descendientes(bandejaAdmin).OfType<Button>(), boton => boton.Name == "configurarRespaldo");
+            Assert.DoesNotContain(Descendientes(bandejaAdmin).OfType<Button>(), boton => boton.Text == "Bloquear");
+        });
+    }
+
+    [Fact]
+    public Task ElEditorMuestraElAvanceYResaltaElCampoConError()
+    {
+        return EnVentana(() =>
+        {
+            using var archivo = new Archivo(":memory:");
+            var medico = new Medico("1", "Médica ficticia", false);
+            using var editor = new Editor(archivo, medico, null);
+            editor.Show();
+            var (completos, total, _) = editor.AvanceDeSeccion(0);
+            Assert.Equal(0, completos);
+            Assert.True(total > 1);
+            var nombre = (TextBox)editor.Controls.Find("nombre", true).Single();
+            Descendientes(editor).OfType<Button>().Single(boton => boton.Text == "Guardar borrador").PerformClick();
+            Assert.Equal(Estilo.FondoPeligro, nombre.BackColor);
+            nombre.Text = "Paciente ficticia";
+            Assert.Equal(SystemColors.Window, nombre.BackColor);
+            Assert.Equal(1, editor.AvanceDeSeccion(0).Completos);
+
+            ((TextBox)editor.Controls.Find("fc", true).Single().Controls.OfType<TextBox>().First()).Text = "900";
+            Assert.True(editor.AvanceDeSeccion(3).Error);
+        });
+    }
+}
+
+public sealed class NombresDeArchivo
+{
+    [Fact]
+    public void ElPdfLlevaFechaPacienteYNumero()
+    {
+        var historia = new Atencion(42, new Medico("1", "Médica", false), new DateTime(2026, 12, 6, 17, 48, 0),
+            new() { ["nombre"] = "GINA  MICHELLE / PÉREZ" });
+        Assert.Equal("2026-12-06_GINA-MICHELLE-PÉREZ_Historia-42.pdf", Historias.NombrePdf(historia));
+        Assert.Equal("2026-12-06_Paciente_Historia-42.pdf", Historias.NombrePdf(historia with { Campos = [] }));
+    }
+}

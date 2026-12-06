@@ -41,8 +41,8 @@ public sealed partial class Ventanas
             Assert.Equal(2, tabla.SelectedRows.Count);
             Assert.False(Opcion(menu, "Imprimir").Enabled);
             var mover = Opcion(menu, "Mover al listado");
-            mover.DropDownItems.Cast<ToolStripItem>().Single(i => i.Text == "Enviadas a impresión").PerformClick();
-            FiltroDeBandeja(ventana, "Enviadas a impresión").Checked = true;
+            mover.DropDownItems.Cast<ToolStripItem>().Single(i => i.Text == "Impresas").PerformClick();
+            FiltroDeBandeja(ventana, "Impresas").Checked = true;
             Assert.Equal(2, tabla.Rows.Count);
             Assert.All(archivo.Listar(admin), h => Assert.False(h.Impresa || h.Finalizada));
         });

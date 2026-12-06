@@ -10,6 +10,10 @@ internal static class Estilo
     internal static Color Guardar => SystemInformation.HighContrast ? SystemColors.Highlight : Color.FromArgb(24, 107, 76);
     internal static Color Linea => SystemInformation.HighContrast ? SystemColors.WindowText : Color.FromArgb(190, 207, 215);
     internal static Color Resalte => SystemInformation.HighContrast ? SystemColors.Window : Color.FromArgb(227, 241, 246);
+    internal static Color Peligro => SystemInformation.HighContrast ? SystemColors.WindowText : Color.FromArgb(155, 47, 34);
+    internal static Color FondoPeligro => SystemInformation.HighContrast ? SystemColors.Window : Color.FromArgb(253, 237, 234);
+    internal static Color Exito => SystemInformation.HighContrast ? SystemColors.WindowText : Color.FromArgb(24, 128, 72);
+    internal static Color Atencion => SystemInformation.HighContrast ? SystemColors.WindowText : Color.FromArgb(196, 130, 0);
     internal static Color EnPrincipal => SystemInformation.HighContrast ? SystemColors.HighlightText : Color.White;
     internal static Font LetraFuerte { get; } = new("Segoe UI", 11, FontStyle.Bold);
     internal static Font LetraFecha { get; } = new("Segoe UI", 12, FontStyle.Bold);
@@ -47,6 +51,21 @@ internal static class Estilo
         boton.FlatAppearance.BorderColor = acento ?? Linea;
         boton.Margin = new Padding(0, 3, 8, 3);
         if (acento is { } activo) boton.EnabledChanged += (_, _) => PintarBoton(boton, activo);
+        return boton;
+    }
+
+    /// <summary>Acción destructiva: contorno y texto rojos para distinguirla de las acciones habituales.</summary>
+    internal static Button BotonPeligro(string texto)
+    {
+        var boton = Boton(texto);
+        void Pintar()
+        {
+            boton.ForeColor = boton.Enabled ? Peligro : Secundario;
+            boton.FlatAppearance.BorderColor = boton.Enabled ? Peligro : Linea;
+        }
+        boton.FlatAppearance.MouseOverBackColor = FondoPeligro;
+        boton.EnabledChanged += (_, _) => Pintar();
+        Pintar();
         return boton;
     }
 

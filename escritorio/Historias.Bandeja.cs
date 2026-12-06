@@ -42,7 +42,7 @@ internal sealed partial class Historias
             var mover = new ToolStripMenuItem("Mover al listado");
             foreach (var (nombre, estado) in new (string, EstadoConsulta?)[] {
                 ("Pendientes", EstadoConsulta.Pendiente), ("En atención", EstadoConsulta.EnAtencion),
-                ("Finalizadas", EstadoConsulta.Finalizada), ("Enviadas a impresión", EstadoConsulta.Impresa), ("Según estado clínico", null) })
+                ("Finalizadas", EstadoConsulta.Finalizada), ("Impresas", EstadoConsulta.Impresa), ("Según estado clínico", null) })
                 mover.DropDownItems.Add(nombre, null, (_, _) => MoverSeleccion(estado));
             menuHistoria.Items.Add(mover);
         }
@@ -79,7 +79,7 @@ internal sealed partial class Historias
         lista.CurrentCell = lista.Rows[evento.RowIndex].Cells[Math.Max(0, evento.ColumnIndex)];
     }
 
-    private Control CrearBarraSuperior(Control acciones, Button? configuracion)
+    private Control CrearBarraSuperior(Control acciones, Button? configuracion, IActualizaciones? actualizaciones)
     {
         var barra = new TableLayoutPanel
         {
@@ -110,6 +110,8 @@ internal sealed partial class Historias
             configuracion.Margin = new Padding(0, 4, 8, 0);
             derecha.Controls.Add(configuracion);
         }
+        if (actualizaciones is not null) PrepararActualizaciones(derecha, actualizaciones);
+        foreach (Control boton in derecha.Controls) boton.Margin = new Padding(0, 4, 8, 0);
         derecha.Controls.Add(CrearBusqueda());
         barra.Controls.Add(derecha, 1, 0);
         return barra;
@@ -143,7 +145,7 @@ internal sealed partial class Historias
         AgregarFiltro(barra, EstadoConsulta.Pendiente, "Pendientes");
         AgregarFiltro(barra, EstadoConsulta.EnAtencion, "En atención");
         AgregarFiltro(barra, EstadoConsulta.Finalizada, "Finalizadas");
-        AgregarFiltro(barra, EstadoConsulta.Impresa, "Enviadas a impresión");
+        AgregarFiltro(barra, EstadoConsulta.Impresa, "Impresas");
         AgregarFiltro(barra, null, "Todas");
         periodoBandeja.Margin = new Padding(7, 6, 7, 0);
         periodoBandeja.Items.AddRange(["Todas las fechas", "Hoy", "Este turno"]);
@@ -209,14 +211,14 @@ internal sealed partial class Historias
         internal EstadoConsulta Situacion => Admision?.Situacion ?? EstadoLocal(Atencion!);
         public string Estado => Impresion switch
         {
-            EstadoTrabajoImpresion.Error => "Error de impresión",
-            EstadoTrabajoImpresion.EnCola => "En cola de impresión",
-            EstadoTrabajoImpresion.Completado => "Impresión confirmada",
+            EstadoTrabajoImpresion.Error => "Impresión fallida",
+            EstadoTrabajoImpresion.EnCola => "Imprimiendo…",
+            EstadoTrabajoImpresion.Completado => "Impresa ✓",
             _ => EstadoClinico
         };
         private string EstadoClinico => Admision?.Estado ?? (Situacion switch
         {
-            EstadoConsulta.Impresa => "Enviada a impresión",
+            EstadoConsulta.Impresa => "Impresa",
             EstadoConsulta.Finalizada => "Finalizada",
             _ => "Borrador"
         });

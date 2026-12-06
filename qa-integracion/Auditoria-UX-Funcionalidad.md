@@ -20,6 +20,8 @@ El sistema tiene una base sólida: contraseñas con PBKDF2 (600 000 iteraciones)
 
 **Estado de los P0 (6/12/2026):** F1, F2, F3 (con U5) y F4 están corregidos en el código y cubiertos por `pruebas-escritorio/SeguridadYRespaldos.cs`. La suite pasa 281/281. F1 se resolvió con EFS y no con SQLCipher (ver la nota en F1). Falta verificarlos en los puestos del hospital.
 
+**Rediseño de la interfaz (6/12/2026):** también quedan corregidos U2, U3, U4, U10, U11, U13, U14, U15, U16 y U17, y U8 en parte: hay ayudas emergentes en la bandeja y en las acciones del editor. La suite pasa 284/284.
+
 ---
 
 ## 2. Funcionalidad, seguridad y robustez
@@ -52,32 +54,32 @@ El sistema tiene una base sólida: contraseñas con PBKDF2 (600 000 iteraciones)
 | # | Prio | Hallazgo | Evidencia | Recomendación |
 |---|---|---|---|---|
 | U1 | P1 | Todos los campos fuerzan MAYÚSCULAS, incluidos los textos narrativos largos (motivo, examen físico, manejo). El texto en mayúsculas se lee más despacio, oculta los acentos al revisar y hace el PDF más denso. | `Editor.cs:417` (`CharacterCasing.Upper`) y `Editor.cs:493` (`ToUpperInvariant`) | Mantener mayúsculas en nombre, ARS y nacionalidad. Usar escritura normal en los campos narrativos. |
-| U2 | P1 | Los errores aparecen en una sola etiqueta al pie de la ventana, lejos del campo. El campo con error no se marca. | `Editor.cs:586-592` | Marcar el campo (borde rojo e icono), mostrar el mensaje debajo de él y mantener el resumen al pie. |
-| U3 | P1 | La navegación por secciones no muestra el avance: no se ve qué secciones están completas, vacías o tienen errores antes de **Finalizar**. | `Editor.cs:163-180` (`DibujarSeccion`) | Añadir un indicador por sección (✓ completa · ● pendiente · ! error), calculado con la misma lógica que la revisión antes de imprimir. |
-| U4 | P1 | No hay atajos de teclado en toda la aplicación (0 `ShortcutKeys` ni `KeyPreview` para acciones). | `grep` sobre `escritorio/` | Ctrl+S guardar borrador · Ctrl+Enter finalizar · Ctrl+Re Pág/Av Pág cambiar de sección · Ctrl+N nueva historia · Ctrl+F buscar · F5 actualizar. Indicarlos en las etiquetas o en información sobre herramientas. |
+| U2 | P1 · **Corregido** | Los errores aparecen en una sola etiqueta al pie de la ventana, lejos del campo. El campo con error no se marca. | `Editor.cs:586-592` | Marcar el campo (borde rojo e icono), mostrar el mensaje debajo de él y mantener el resumen al pie. |
+| U3 | P1 · **Corregido** | La navegación por secciones no muestra el avance: no se ve qué secciones están completas, vacías o tienen errores antes de **Finalizar**. | `Editor.cs:163-180` (`DibujarSeccion`) | Añadir un indicador por sección (✓ completa · ● pendiente · ! error), calculado con la misma lógica que la revisión antes de imprimir. |
+| U4 | P1 · **Corregido** | No hay atajos de teclado en toda la aplicación (0 `ShortcutKeys` ni `KeyPreview` para acciones). | `grep` sobre `escritorio/` | Ctrl+S guardar borrador · Ctrl+Enter finalizar · Ctrl+Re Pág/Av Pág cambiar de sección · Ctrl+N nueva historia · Ctrl+F buscar · F5 actualizar. Indicarlos en las etiquetas o en información sobre herramientas. |
 | U5 | P1 · **Corregido** | Los signos vitales no muestran la unidad en pantalla (solo se añade en el PDF), así que la temperatura o la presión pueden introducirse en otra escala sin que nadie lo note. | `EntradaVital.cs`, README | Mostrar la unidad a la derecha de cada campo (mmHg, °C, lpm, rpm, %) y un rango orientativo como texto de ayuda. |
 | U6 | P1 | **Finalizar** guarda sin resumen previo, aunque después cualquier cambio exige escribir un motivo de corrección. | `Editor.cs:461`, `Archivo.cs:167` | Antes de finalizar, mostrar la misma revisión que se usa al imprimir (campos vacíos y predeterminados intactos) con **Finalizar de todos modos** y **Volver**. |
 | U7 | P2 | Al aplicar un perfil se reconstruyen todas las páginas: se pierde el desplazamiento, el foco y el historial de deshacer de los campos. | `Editor.cs:211-245` | Actualizar los valores de los controles existentes en vez de recrearlos. |
-| U8 | P2 | No hay información sobre herramientas en ningún control (0 `ToolTip`). | `grep` sobre `escritorio/` | Añadir ayudas breves a **Aplicar perfil**, **Buscar afiliada**, **Descartar cambios** y los estados de la bandeja. |
+| U8 | P2 · **Parcial** | No hay información sobre herramientas en ningún control (0 `ToolTip`). | `grep` sobre `escritorio/` | Añadir ayudas breves a **Aplicar perfil**, **Buscar afiliada**, **Descartar cambios** y los estados de la bandeja. |
 | U9 | P2 | La hora se muestra como `AM/PM` (cultura invariante), mientras la documentación y el uso local en español emplean `a. m./p. m.`. | `Clinica.cs:41-42`, `Editor.Autoguardado.cs:100` | Unificar con la cultura `es-DO`. |
 
 ### 3.2 Bandeja (Historias clínicas)
 
 | # | Prio | Hallazgo | Evidencia | Recomendación |
 |---|---|---|---|---|
-| U10 | P1 | La terminología de impresión es confusa: «Enviada a impresión», «En cola de impresión», «Impresión confirmada» y «Error de impresión» conviven con el filtro «Enviadas a impresión». Son cuatro términos para un mismo concepto. | `Historias.Bandeja.cs:205-217` | Reducirlos a «Impresa» (con ✓ si Windows lo confirma) e «Impresión fallida». Dejar el detalle de la cola en la información sobre herramientas. |
-| U11 | P1 | **Eliminar del listado** está junto a **Exportar PDF**, tiene el mismo estilo neutro y aparece habilitado para todos los usuarios, aunque los médicos necesitan autorización de un administrador. | `Program.cs:184,232-236,304` | Separarlo a la izquierda o llevarlo al menú contextual, darle un estilo de acción destructiva y mostrar «Requiere administrador» a los médicos. |
+| U10 | P1 · **Corregido** | La terminología de impresión es confusa: «Enviada a impresión», «En cola de impresión», «Impresión confirmada» y «Error de impresión» conviven con el filtro «Enviadas a impresión». Son cuatro términos para un mismo concepto. | `Historias.Bandeja.cs:205-217` | Reducirlos a «Impresa» (con ✓ si Windows lo confirma) e «Impresión fallida». Dejar el detalle de la cola en la información sobre herramientas. |
+| U11 | P1 · **Corregido** | **Eliminar del listado** está junto a **Exportar PDF**, tiene el mismo estilo neutro y aparece habilitado para todos los usuarios, aunque los médicos necesitan autorización de un administrador. | `Program.cs:184,232-236,304` | Separarlo a la izquierda o llevarlo al menú contextual, darle un estilo de acción destructiva y mostrar «Requiere administrador» a los médicos. |
 | U12 | P1 | El aviso «Nueva paciente de Admisión» desaparece a los 6,5 s. Si el médico no estaba mirando, solo queda el contador. | `Historias.Admision.cs:111-135` | Resaltar las filas nuevas hasta que alguien las abra y mostrar una insignia persistente en **Pendientes**. |
-| U13 | P2 | **Cambiar médico** tiene el mismo peso visual que **Nueva historia**, justo a su lado. | `Program.cs:217-218` | Moverlo a la derecha, junto al nombre del médico activo, que hoy no se muestra en la cabecera. |
-| U14 | P2 | La cabecera no indica qué médico tiene la sesión abierta. Esto es clave en una PC compartida. | `Program.cs:204-215` | Mostrar «Dr./Dra. Nombre · Administrador» en la cabecera. |
-| U15 | P2 | El PDF exportado se llama `Historia-{id}.pdf` por defecto, un nombre que no permite reconocerlo en una carpeta. | `Program.cs:434` | Usar `AAAA-MM-DD_Apellido-Nombre_Historia-{id}.pdf`. |
-| U16 | P2 | En la tabla, el ancho fijo de la columna Paciente y la letra en negrita de 12 pt también se aplican a la columna Fecha, que compite visualmente con el nombre. | `Program.cs:275-283` | Usar negrita solo en el nombre y letra normal en la fecha. |
+| U13 | P2 · **Corregido** | **Cambiar médico** tiene el mismo peso visual que **Nueva historia**, justo a su lado. | `Program.cs:217-218` | Moverlo a la derecha, junto al nombre del médico activo, que hoy no se muestra en la cabecera. |
+| U14 | P2 · **Corregido** | La cabecera no indica qué médico tiene la sesión abierta. Esto es clave en una PC compartida. | `Program.cs:204-215` | Mostrar «Dr./Dra. Nombre · Administrador» en la cabecera. |
+| U15 | P2 · **Corregido** | El PDF exportado se llama `Historia-{id}.pdf` por defecto, un nombre que no permite reconocerlo en una carpeta. | `Program.cs:434` | Usar `AAAA-MM-DD_Apellido-Nombre_Historia-{id}.pdf`. |
+| U16 | P2 · **Corregido** | En la tabla, el ancho fijo de la columna Paciente y la letra en negrita de 12 pt también se aplican a la columna Fecha, que compite visualmente con el nombre. | `Program.cs:275-283` | Usar negrita solo en el nombre y letra normal en la fecha. |
 
 ### 3.3 Consistencia y accesibilidad
 
 | # | Prio | Hallazgo | Evidencia | Recomendación |
 |---|---|---|---|---|
-| U17 | P2 | Hay 10 `MessageBox.Show(this, "...")` sin título ni icono, por lo que la ventana aparece en blanco y es inconsistente con el resto. | `grep` en `escritorio/*.cs` | Crear un helper `Avisos.Error/Info/Confirmar` con el título y el icono de la aplicación. |
+| U17 | P2 · **Corregido** | Hay 10 `MessageBox.Show(this, "...")` sin título ni icono, por lo que la ventana aparece en blanco y es inconsistente con el resto. | `grep` en `escritorio/*.cs` | Crear un helper `Avisos.Error/Info/Confirmar` con el título y el icono de la aplicación. |
 | U18 | P2 | `Estilo.Texto` crea una `Font` nueva por cada etiqueta y nunca la libera, lo que consume identificadores GDI en sesiones largas. | `Estilo.cs:33-38` | Reutilizar fuentes en caché por tamaño y peso, como ya se hace con `LetraFuerte`. |
 | U19 | P2 | En el formulario de acceso antiguo, un botón **Iniciar sesión** deshabilitado hace de pestaña activa. Parece un botón roto. | `Program.cs:165-170` | Usar pestañas o un título. Si ese flujo ya no se usa con cuentas compartidas, eliminarlo. |
 | ✓ | — | Puntos fuertes: soporte de alto contraste, nombres accesibles en todos los campos, color acompañado de una etiqueta, objetivos de clic de 42 px, escalado por DPI y navegación compacta en ventanas pequeñas. | `Estilo.cs`, `Editor.cs` | Mantenerlos. Falta verificarlo con el Narrador de Windows. |

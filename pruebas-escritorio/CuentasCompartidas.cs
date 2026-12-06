@@ -349,7 +349,7 @@ public sealed partial class Ventanas
             void Comprobar(string captura)
             {
                 var buscar = bandeja.Controls.Find("buscarPaciente", true).Single();
-                var acciones = Descendientes(bandeja).OfType<Button>().Single(boton => boton.Text == (administrador ? "Configuración" : "Cambiar médico"));
+                var acciones = Descendientes(bandeja).OfType<Button>().Single(boton => boton.Text == (administrador ? "Configuración" : "Nueva historia"));
                 var tabla = Descendientes(bandeja).OfType<DataGridView>().Single();
                 int separacion = buscar.PointToScreen(Point.Empty).X - acciones.PointToScreen(new(acciones.Width, 0)).X;
                 Assert.True(separacion > 0);

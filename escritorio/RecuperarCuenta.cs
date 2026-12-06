@@ -44,15 +44,15 @@ internal sealed class RecuperarCuenta : Form
             if (administrador.SelectedItem is not Medico autor ||
                 !archivo.RestablecerClave(objetivo.Text.Trim(), autor, claveAdministrador.Text, nueva.Text))
             {
-                MessageBox.Show(this, "Verifica la cuenta y las credenciales del administrador.");
+                MessageBox.Show(this, "Verifica la cuenta y las credenciales del administrador.", this.Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
-            MessageBox.Show(this, "Contraseña actualizada. Ya puedes iniciar sesión.");
+            MessageBox.Show(this, "Contraseña actualizada. Ya puedes iniciar sesión.", this.Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
             DialogResult = DialogResult.OK;
         }
         catch (Microsoft.Data.Sqlite.SqliteException)
         {
-            MessageBox.Show(this, "No se pudo guardar la nueva contraseña. Vuelve a intentarlo.");
+            MessageBox.Show(this, "No se pudo guardar la nueva contraseña. Vuelve a intentarlo.", this.Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
     }
 }

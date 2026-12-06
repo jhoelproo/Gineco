@@ -11,7 +11,7 @@ internal sealed record FilaAdmision(Guid Id, long Visita, DateTime Llegada, stri
     public bool SoloRemota => !Historia.HasValue && Situacion != EstadoConsulta.Pendiente;
     public string Estado => Situacion switch
     {
-        EstadoConsulta.Impresa => "Enviada a impresión",
+        EstadoConsulta.Impresa => "Impresa",
         EstadoConsulta.Finalizada => "Finalizada",
         EstadoConsulta.EnAtencion => "En atención",
         _ => "Pendiente"
