@@ -43,6 +43,16 @@ En **Datos de la paciente**, escribe una cédula o NSS completo y sal del campo 
 
 La última respuesta explícita de alergias de la afiliada aparece con la fecha como referencia. El médico decide qué marcar en la atención actual. **Sí** abre el detalle y **No** lo oculta. Los signos vitales y la sección de pruebas, incluidos hallazgos y sonografías, se llenan en cada atención.
 
+## Seguridad del puesto y respaldos
+
+Tras 10 minutos sin usar el teclado ni el ratón, Gineco cubre la pantalla y pide la contraseña del médico que tiene la sesión abierta. El desbloqueo funciona sin Internet. Después de cinco intentos fallidos solo queda **Cerrar sesión**, que guarda el borrador abierto y vuelve a la pantalla de acceso.
+
+Al abrirse, Gineco cifra la carpeta `%LOCALAPPDATA%\Gineco` con el cifrado de archivos de Windows (EFS), ligado a la cuenta de Windows del consultorio. La subcarpeta `Respaldos` queda fuera porque sus archivos ya van cifrados con su propia contraseña. Windows Home y algunas unidades no admiten EFS. En ese caso, la bandeja avisa al administrador para que active BitLocker en el disco. Si se restablece la contraseña de esa cuenta de Windows desde otra cuenta administradora, la carpeta cifrada deja de poder leerse. Por eso el respaldo automático es imprescindible.
+
+En **Configuración → Copias de seguridad**, el administrador escribe dos veces una contraseña de al menos 12 caracteres y pulsa **Activar respaldo diario**. Después elige una carpeta, de preferencia en otra unidad o en la red. Gineco crea un respaldo cifrado al abrir el historial y una vez cada 24 horas, y conserva los 14 más recientes con el nombre `Gineco-auto-AAAAMMDD-HHMMSS.ginecorespaldo`. La contraseña queda protegida para esa cuenta de Windows. Para restaurar se usa **Restaurar respaldo** con la misma contraseña. Si el respaldo falla o tiene más de 48 horas, la bandeja muestra un aviso.
+
+Los signos vitales muestran su unidad y el rango habitual junto al campo. Un valor fuera del rango habitual se marca, pero se puede guardar. Un valor fuera de los límites posibles, o una presión sistólica que no supera a la diastólica, impide guardar hasta corregirlo. Los valores de historias anteriores se conservan sin volver a validarse.
+
 ## Conectar Admisión y el consultorio
 
 En Admisión se usa SIGEH y en el consultorio se usa Gineco. Instala los archivos de programa de la beta en cada puesto y conserva su carpeta de datos. En una instalación portable de SIGEH, los datos se guardan en `_internal/data` salvo que el puesto tenga configurada otra ruta.

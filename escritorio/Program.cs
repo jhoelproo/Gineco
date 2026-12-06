@@ -15,7 +15,9 @@ internal static class Program
         {
             var carpeta = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Gineco");
             Directory.CreateDirectory(carpeta);
-            using var archivo = new Archivo(Path.Combine(carpeta, "historias.sqlite3"));
+            string baseClinica = Path.Combine(carpeta, "historias.sqlite3");
+            ProteccionLocal.Proteger(carpeta, baseClinica);
+            using var archivo = new Archivo(baseClinica);
             using var cuentas = CuentasCompartidas.DelHospital();
             IniciarCompartido(archivo, new Actualizaciones(), cuentas, Path.Combine(carpeta, "vinculo-cuentas.dat"), EnlaceAdmision.DesdeEstacion);
         }
@@ -36,7 +38,9 @@ internal static class Program
             archivo.EstablecerSesionCompartida(sesion.Medico);
             try
             {
-                using var historias = new Historias(archivo, sesion.Medico, conectar, actualizaciones: actualizaciones, cuentasCompartidas: cuentas);
+                var verificador = acceso.Verificador;
+            using var historias = new Historias(archivo, sesion.Medico, conectar, actualizaciones: actualizaciones, cuentasCompartidas: cuentas,
+                verificarClave: verificador is null ? null : verificador.Comprobar);
                 Application.Run(historias);
                 if (!historias.CambioDeMedico) return;
             }
@@ -59,7 +63,9 @@ internal static class Program
             var usuario = archivo.Entrar(acceso.Exequatur, acceso.Clave);
             if (usuario is not null)
             {
-                using var historias = new Historias(archivo, usuario, conectar, actualizaciones: actualizaciones);
+                var cuenta = usuario;
+                using var historias = new Historias(archivo, usuario, conectar, actualizaciones: actualizaciones,
+                    verificarClave: clave => archivo.Entrar(cuenta.Exequatur, clave) is not null);
                 Application.Run(historias);
                 if (!historias.CambioDeMedico) return;
                 continue;
@@ -188,7 +194,8 @@ internal sealed partial class Historias : Form
 
     internal Historias(Archivo archivo, Medico usuario, Func<HttpClient?>? conectar = null,
         System.Drawing.Printing.PrinterSettings? impresora = null, IActualizaciones? actualizaciones = null,
-        CuentasCompartidas? cuentasCompartidas = null, Action<string>? avisarEdicion = null)
+        CuentasCompartidas? cuentasCompartidas = null, Action<string>? avisarEdicion = null,
+        Func<string, bool>? verificarClave = null, TimeSpan? limiteInactividad = null, DetectorDeActividad? detectorActividad = null)
     {
         this.archivo = archivo;
         this.usuario = usuario;
@@ -254,7 +261,9 @@ internal sealed partial class Historias : Form
         Controls.Add(barraSuperior);
         Controls.Add(cabecera);
         PrepararRecepcion(cabecera, conectar);
+        PrepararRespaldoAutomatico(cabecera);
         PrepararSeguimientoImpresion();
+        PrepararBloqueo(verificarClave, limiteInactividad, detectorActividad);
         Recargar();
     }
 
@@ -373,6 +382,7 @@ internal sealed partial class Historias : Form
             using var configuracion = new Configuracion(archivo, usuario, AdministrarUsuarios);
             if (configuracion.ShowDialog(this) == DialogResult.Retry) Recargar();
             if (CambioDeMedico) Close();
+            else MostrarAvisoSeguridad();
         }
         catch (InvalidOperationException error) { MessageBox.Show(this, error.Message); }
     }

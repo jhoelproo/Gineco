@@ -41,6 +41,7 @@ internal sealed partial class Archivo : IDisposable
         InicializarBorradores();
         InicializarEdiciones();
         InicializarImpresiones();
+        InicializarRespaldoAutomatico();
     }
 
     private SqliteCommand Comando(string sql, SqliteTransaction? transaccion, params (string, object?)[] parametros)

@@ -13,6 +13,7 @@ internal sealed class AccesoCompartido : Form
     private readonly SugerenciasDeAcceso? sugerencias;
 
     internal SesionCompartida? Sesion { get; private set; }
+    internal VerificadorDeClave? Verificador { get; private set; }
 
     internal AccesoCompartido(CuentasCompartidas cuentas, Archivo? archivo = null, string? archivoVinculo = null,
         Func<string, CancellationToken, Task<IReadOnlyList<SugerenciaCuenta>>>? sugerir = null,
@@ -123,6 +124,7 @@ internal sealed class AccesoCompartido : Form
             sesion = sesion with { Medico = archivo.IncorporarNombresAnterioresLocales(sesion.Medico) };
         }
         Sesion = sesion;
+        Verificador = VerificadorDeClave.Crear(clave.Text);
         DialogResult = DialogResult.OK;
     }
 

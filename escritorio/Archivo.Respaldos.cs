@@ -11,12 +11,7 @@ internal sealed partial class Archivo
         if (!string.IsNullOrEmpty(conexion.DataSource) && conexion.DataSource != ":memory:" &&
             string.Equals(Path.GetFullPath(conexion.DataSource), Path.GetFullPath(destino), StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Elige un archivo de respaldo distinto a la base de Gineco.");
-        using var temporal = new BaseTemporal();
-        using (var copia = AbrirCopia(temporal.Ruta, SqliteOpenMode.ReadWriteCreate))
-        {
-            conexion.BackupDatabase(copia);
-        }
-        byte[] datos = LeerArchivo(temporal.Ruta, RespaldoCifrado.MaximoBytes);
+        byte[] datos = CapturarBase();
         try { EscribirRespaldo(destino, RespaldoCifrado.Cifrar(datos, clave)); }
         finally { CryptographicOperations.ZeroMemory(datos); }
     }

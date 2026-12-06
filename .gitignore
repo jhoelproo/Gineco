@@ -22,3 +22,4 @@ escritorio/**/obj/
 pruebas-escritorio/bin/
 pruebas-escritorio/obj/
 pruebas-escritorio/TestResults/
+graphify-out/
