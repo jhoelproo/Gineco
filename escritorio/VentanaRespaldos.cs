@@ -5,8 +5,8 @@ namespace Gineco;
 internal sealed class VentanaRespaldos : Form
 {
     private const string Filtro = "Respaldo cifrado de Gineco (*.ginecorespaldo)|*.ginecorespaldo";
-    private readonly TextBox clave = new() { Width = 340, MaxLength = 256, UseSystemPasswordChar = true };
-    private readonly TextBox confirmacion = new() { Width = 340, MaxLength = 256, UseSystemPasswordChar = true };
+    private readonly TextBox clave = new() { Width = 310, MaxLength = 256, UseSystemPasswordChar = true };
+    private readonly TextBox confirmacion = new() { Width = 310, MaxLength = 256, UseSystemPasswordChar = true };
     private readonly Label estado = Estilo.Texto("", 10);
     private readonly Label estadoAutomatico = Estilo.Texto("", 10);
     private readonly Archivo archivo;
@@ -25,10 +25,17 @@ internal sealed class VentanaRespaldos : Form
         Estilo.Ventana(this);
         Text = "Copias de seguridad";
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(600, 600);
+        ClientSize = new Size(620, 675);
+        MinimumSize = new Size(580, 520);
         var contenido = Estilo.Columna();
-        Estilo.Campo(contenido, "Contraseña del respaldo", clave);
-        Estilo.Campo(contenido, "Repite la contraseña al crear un respaldo", confirmacion);
+        contenido.BackColor = Estilo.Fondo;
+        contenido.Padding = new Padding(22, 14, 22, 16);
+
+        var tarjetaManual = Estilo.Tarjeta("Respaldo manual cifrado", Estilo.Principal);
+        tarjetaManual.MinimumSize = new Size(548, 0);
+        Estilo.CampoClave(tarjetaManual, "Contraseña del respaldo", clave);
+        Estilo.CampoClave(tarjetaManual, "Repite la contraseña al crear un respaldo", confirmacion);
+        Estilo.AvisoMayusculas(tarjetaManual, clave, confirmacion);
         var guardar = Estilo.Boton("Crear respaldo cifrado", Estilo.Principal);
         guardar.Click += (_, _) => Ejecutar(archivo, administrador, true, elegirArchivo, confirmarRestauracion);
         var recuperar = Estilo.Boton("Restaurar respaldo");
@@ -38,15 +45,16 @@ internal sealed class VentanaRespaldos : Form
         estado.MaximumSize = new Size(500, 0);
         estado.AccessibleRole = AccessibleRole.Alert;
         var acciones = Estilo.Barra(DockStyle.None);
+        acciones.Padding = new Padding(0, 6, 0, 2);
         acciones.Controls.AddRange([guardar, recuperar, cerrar]);
-        contenido.Controls.AddRange([acciones, estado]);
-        var tituloAutomatico = Estilo.Texto("Respaldo automático diario", 12, true);
-        tituloAutomatico.ForeColor = Estilo.Principal;
-        tituloAutomatico.Margin = new Padding(0, 14, 0, 2);
+        tarjetaManual.Controls.AddRange([acciones, estado]);
+
+        var tarjetaAuto = Estilo.Tarjeta("Respaldo automático diario", Estilo.Guardar);
+        tarjetaAuto.MinimumSize = new Size(548, 0);
         var notaAutomatico = Estilo.Texto($"Usa la contraseña de arriba. Gineco crea un respaldo cifrado cada día y conserva los {Archivo.RespaldosAutomaticosConservados} más recientes. Elige una carpeta en otra unidad o en la red para no perderlos si falla este equipo.", 10);
         notaAutomatico.ForeColor = Estilo.Secundario;
-        notaAutomatico.MaximumSize = new Size(530, 0);
-        estadoAutomatico.MaximumSize = new Size(530, 0);
+        notaAutomatico.MaximumSize = new Size(510, 0);
+        estadoAutomatico.MaximumSize = new Size(510, 0);
         estadoAutomatico.Name = "estadoRespaldoAutomatico";
         var activar = Estilo.Boton("Activar respaldo diario", Estilo.Guardar);
         activar.Name = "activarRespaldoDiario";
@@ -55,8 +63,11 @@ internal sealed class VentanaRespaldos : Form
         ahora.Name = "respaldarAhora";
         ahora.Click += async (_, _) => await RespaldarAhora();
         var accionesAutomaticas = Estilo.Barra(DockStyle.None);
+        accionesAutomaticas.Padding = new Padding(0, 6, 0, 0);
         accionesAutomaticas.Controls.AddRange([activar, ahora]);
-        contenido.Controls.AddRange([tituloAutomatico, notaAutomatico, estadoAutomatico, accionesAutomaticas]);
+        tarjetaAuto.Controls.AddRange([notaAutomatico, estadoAutomatico, accionesAutomaticas]);
+
+        contenido.Controls.AddRange([tarjetaManual, tarjetaAuto]);
         MostrarEstadoAutomatico();
         Controls.Add(contenido);
         Controls.Add(Estilo.Encabezado(Text, "La contraseña del respaldo debe tener al menos 12 caracteres."));
@@ -66,6 +77,7 @@ internal sealed class VentanaRespaldos : Form
     private void Ejecutar(Archivo archivo, Medico administrador, bool crear, Func<bool, string?> elegir, Func<string?> confirmar)
     {
         estado.Text = "";
+        estado.ForeColor = Estilo.Peligro;
         if (crear && clave.Text != confirmacion.Text)
         {
             estado.Text = "Las contraseñas deben coincidir.";
@@ -78,6 +90,7 @@ internal sealed class VentanaRespaldos : Form
             if (crear)
             {
                 archivo.CrearRespaldo(administrador, ruta, clave.Text);
+                estado.ForeColor = Estilo.Guardar;
                 estado.Text = "Respaldo cifrado guardado.";
             }
             else if (confirmar() is { } seguridad)
@@ -100,6 +113,7 @@ internal sealed class VentanaRespaldos : Form
     private async Task ActivarAutomatico(Func<string?> elegirCarpeta)
     {
         estado.Text = "";
+        estado.ForeColor = Estilo.Peligro;
         if (clave.Text != confirmacion.Text)
         {
             estado.Text = "Las contraseñas deben coincidir.";
@@ -141,7 +155,7 @@ internal sealed class VentanaRespaldos : Form
     private void MostrarEstadoAutomatico()
     {
         var actual = archivo.LeerRespaldoAutomatico();
-        estadoAutomatico.ForeColor = actual?.Error is null ? Estilo.Tinta : Color.FromArgb(155, 47, 34);
+        estadoAutomatico.ForeColor = actual?.Error is null ? Estilo.Tinta : Estilo.Peligro;
         estadoAutomatico.Text = actual is null ? "Estado: sin configurar."
             : actual.Error is { } error ? $"Estado: {error} Carpeta: {actual.Carpeta}"
             : actual.Ultimo is { } ultimo ? $"Último respaldo: {Clinica.FechaPresentada(Clinica.HoraHospital(ultimo))} en {actual.Carpeta}"

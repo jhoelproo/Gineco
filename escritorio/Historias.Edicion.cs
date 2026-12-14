@@ -21,7 +21,10 @@ internal sealed partial class Historias
             var remota = await ConsultarEdicionRemota(derivacion, llave);
             if (MostrarSiOcupada(remota)) return;
             if (!IsDisposed)
+            {
+                DescartarLlegadaReciente(derivacion);
                 imprimirAlCerrar = await EditarConReserva(preparar(), clave, derivacion, llave, revisarCampo, remota is not null);
+            }
         }
         catch (Exception error) when (error is SqliteException or InvalidOperationException)
         {

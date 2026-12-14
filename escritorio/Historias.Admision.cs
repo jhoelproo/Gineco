@@ -11,6 +11,7 @@ namespace Gineco;
 internal sealed partial class Historias
 {
     private List<FilaAdmision> admisiones = [];
+    private readonly HashSet<Guid> llegadasRecientes = [];
     private readonly Label conexion = Estilo.Texto("", 10);
     private readonly System.Windows.Forms.Timer consulta = new() { Interval = 5000 };
     private readonly CancellationTokenSource cierre = new();
@@ -56,22 +57,10 @@ internal sealed partial class Historias
     {
         if (recibiendo || enlace is null) return;
         recibiendo = true;
-        var cancelacion = cierre.Token;
         try
         {
-            bool admisionAlDia = await enlace.Sincronizar(archivo, n =>
-            {
-                Recargar();
-                Avisar(n);
-            }, cancelacion);
-            cancelacion.ThrowIfCancellationRequested();
-            var (activo, cambios, listadoAlDia) = await enlace.SincronizarListado(archivo, cancelacion);
-            cancelacion.ThrowIfCancellationRequested();
-            if (cambios) Recargar();
-            var (retiros, retirosAlDia) = await enlace.SincronizarRetiros(archivo, cancelacion);
-            cancelacion.ThrowIfCancellationRequested();
-            if (retiros) Recargar();
-            ActualizarConexion(activo, admisionAlDia && listadoAlDia && retirosAlDia);
+            var (activo, alDia) = await SincronizarConAdmision(enlace, cierre.Token);
+            ActualizarConexion(activo, alDia);
         }
         catch (HttpRequestException error) when (error.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
         {
@@ -82,6 +71,25 @@ internal sealed partial class Historias
             MostrarConexion("Admisión sin conexión · Reintentando");
         }
         finally { recibiendo = false; }
+    }
+
+    private async Task<(bool Activo, bool AlDia)> SincronizarConAdmision(EnlaceAdmision cliente, CancellationToken cancelacion)
+    {
+        var previas = admisiones.Select(a => a.Id).ToHashSet();
+        bool admisionAlDia = await cliente.Sincronizar(archivo, n =>
+        {
+            Recargar();
+            RegistrarLlegadasRecientes(previas);
+            Avisar(n);
+        }, cancelacion);
+        cancelacion.ThrowIfCancellationRequested();
+        var (activo, cambios, listadoAlDia) = await cliente.SincronizarListado(archivo, cancelacion);
+        cancelacion.ThrowIfCancellationRequested();
+        if (cambios) Recargar();
+        var (retiros, retirosAlDia) = await cliente.SincronizarRetiros(archivo, cancelacion);
+        cancelacion.ThrowIfCancellationRequested();
+        if (retiros) Recargar();
+        return (activo, admisionAlDia && listadoAlDia && retirosAlDia);
     }
 
     private static bool ErrorDeSincronizacion(Exception error) => error is HttpRequestException or OperationCanceledException
@@ -117,24 +125,61 @@ internal sealed partial class Historias
             : estado;
     }
 
+    internal bool EsLlegadaReciente(Guid derivacion) => llegadasRecientes.Contains(derivacion);
+
+    internal void DescartarLlegadaReciente(Guid? derivacion)
+    {
+        if (derivacion is { } id && llegadasRecientes.Remove(id)) lista.Invalidate();
+    }
+
+    private void RegistrarLlegadasRecientes(HashSet<Guid> previas)
+    {
+        foreach (var admision in admisiones.Where(a => !a.Historia.HasValue && !previas.Contains(a.Id)))
+            llegadasRecientes.Add(admision.Id);
+        lista.Invalidate();
+    }
+
+    private void PintarLlegadaReciente(object? remitente, DataGridViewRowPostPaintEventArgs evento)
+    {
+        if (evento.RowIndex < 0 || SystemInformation.HighContrast ||
+            lista.Rows[evento.RowIndex].DataBoundItem is not FilaHistoria { Admision.Id: var id, Situacion: EstadoConsulta.Pendiente } ||
+            !llegadasRecientes.Contains(id)) return;
+        using var pincel = new SolidBrush(Estilo.Atencion);
+        evento.Graphics.FillRectangle(pincel, evento.RowBounds.Left, evento.RowBounds.Top + 2, 4, evento.RowBounds.Height - 4);
+    }
+
     private void Avisar(int cantidad)
     {
-        var ventana = ActiveForm ?? this;
+        var ventana = ActiveForm is { } activa && activa is not BloqueoDeSesion ? activa : this;
         var aviso = new Label
         {
             Text = cantidad == 1 ? "Nueva paciente de Admisión" : $"{cantidad} pacientes de Admisión",
+            Font = Estilo.Fuente(10, true),
             AutoSize = true,
             Padding = new Padding(14, 10, 14, 10),
-            BackColor = Color.FromArgb(255, 239, 182),
-            ForeColor = Color.FromArgb(78, 52, 0),
+            BackColor = SystemInformation.HighContrast ? Estilo.Papel : Color.FromArgb(255, 239, 182),
+            ForeColor = SystemInformation.HighContrast ? Estilo.Tinta : Color.FromArgb(78, 52, 0),
+            Cursor = Cursors.Hand,
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
             AccessibleRole = AccessibleRole.Alert
+        };
+        aviso.Paint += (_, evento) =>
+        {
+            using var borde = new Pen(Estilo.Atencion);
+            evento.Graphics.DrawRectangle(borde, 0, 0, aviso.Width - 1, aviso.Height - 1);
+        };
+        aviso.Click += (_, _) =>
+        {
+            if (filtros.FirstOrDefault(f => f.Estado == EstadoConsulta.Pendiente).Boton is { } pendientes)
+                pendientes.Checked = true;
+            lista.Focus();
+            aviso.Dispose();
         };
         ventana.Controls.Add(aviso);
         aviso.Location = new Point(Math.Max(0, ventana.ClientSize.Width - aviso.Width - 14), 12);
         aviso.BringToFront();
         SystemSounds.Asterisk.Play();
-        var ocultar = new System.Windows.Forms.Timer { Interval = 6500 };
+        var ocultar = new System.Windows.Forms.Timer { Interval = 8500 };
         ocultar.Tick += (_, _) => aviso.Dispose();
         aviso.Disposed += (_, _) => ocultar.Dispose();
         ocultar.Start();
@@ -142,18 +187,54 @@ internal sealed partial class Historias
 
     private void ColorearEstado(object? sender, DataGridViewCellFormattingEventArgs e)
     {
-        if (e.RowIndex < 0 || lista.Columns[e.ColumnIndex].DataPropertyName != nameof(FilaHistoria.Estado) ||
-            lista.Rows[e.RowIndex].DataBoundItem is not FilaHistoria fila || SystemInformation.HighContrast) return;
-        var fondo = fila.Impresion == EstadoTrabajoImpresion.Error ? Color.MistyRose : fila.Situacion switch
+        if (e.RowIndex < 0 || lista.Rows[e.RowIndex].DataBoundItem is not FilaHistoria fila || SystemInformation.HighContrast) return;
+        string propiedad = lista.Columns[e.ColumnIndex].DataPropertyName;
+        if (propiedad is nameof(FilaHistoria.Cedula) or nameof(FilaHistoria.Visita) &&
+            string.IsNullOrWhiteSpace(Convert.ToString(e.Value)))
         {
-            EstadoConsulta.Pendiente => Color.LemonChiffon,
-            EstadoConsulta.EnAtencion => Color.AliceBlue,
-            EstadoConsulta.Impresa => Color.Honeydew,
-            _ => Estilo.Fondo
-        };
-        e.CellStyle!.SelectionBackColor = e.CellStyle.BackColor = fondo;
-        e.CellStyle.SelectionForeColor = e.CellStyle.ForeColor = Estilo.Tinta;
+            e.Value = "—";
+            e.CellStyle!.ForeColor = Estilo.Secundario;
+            return;
+        }
+        if (propiedad != nameof(FilaHistoria.Estado)) return;
+        var (_, tinta) = ColoresEstado(fila);
+        e.CellStyle!.ForeColor = tinta;
+        e.CellStyle.SelectionBackColor = Estilo.Principal;
+        e.CellStyle.SelectionForeColor = Estilo.EnPrincipal;
     }
+
+    private void PintarCeldaBandeja(object? sender, DataGridViewCellPaintingEventArgs e)
+    {
+        if (e.RowIndex < 0 || e.ColumnIndex < 0 || lista.Columns[e.ColumnIndex].DataPropertyName != nameof(FilaHistoria.Estado) ||
+            lista.Rows[e.RowIndex].DataBoundItem is not FilaHistoria fila || SystemInformation.HighContrast) return;
+        e.PaintBackground(e.ClipBounds, true);
+        bool seleccionada = (e.State & DataGridViewElementStates.Selected) != 0;
+        var (fondo, tinta) = ColoresEstado(fila);
+        string texto = Convert.ToString(e.FormattedValue) ?? "";
+        var medido = TextRenderer.MeasureText(texto, Estilo.Fuente(9, true));
+        int ancho = Math.Min(e.CellBounds.Width - 14, medido.Width + 16);
+        int alto = Math.Min(e.CellBounds.Height - 12, 26);
+        var pildora = new Rectangle(e.CellBounds.X + 8, e.CellBounds.Y + (e.CellBounds.Height - alto) / 2, ancho, alto);
+        using (var relleno = new SolidBrush(seleccionada ? Color.FromArgb(40, 255, 255, 255) : fondo))
+            e.Graphics!.FillRectangle(relleno, pildora);
+        if (seleccionada)
+        {
+            using var borde = new Pen(Color.FromArgb(140, 255, 255, 255));
+            e.Graphics.DrawRectangle(borde, pildora.X, pildora.Y, pildora.Width - 1, pildora.Height - 1);
+        }
+        TextRenderer.DrawText(e.Graphics!, texto, Estilo.Fuente(9, true), pildora,
+            seleccionada ? Estilo.EnPrincipal : tinta, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        e.Handled = true;
+    }
+
+    private static (Color Fondo, Color Tinta) ColoresEstado(FilaHistoria fila) =>
+        fila.Impresion == EstadoTrabajoImpresion.Error ? (Estilo.FondoPeligro, Estilo.Peligro) : fila.Situacion switch
+        {
+            EstadoConsulta.Pendiente => (Estilo.FondoAtencion, Estilo.Atencion),
+            EstadoConsulta.EnAtencion => (Estilo.FondoInsignia, Estilo.Principal),
+            EstadoConsulta.Impresa or EstadoConsulta.Finalizada => (Estilo.FondoExito, Estilo.Exito),
+            _ => (Estilo.Fondo, Estilo.Secundario)
+        };
 
     private void Imprimir(Atencion historia)
     {
@@ -170,7 +251,7 @@ internal sealed partial class Historias
         {
             try { archivo.RegistrarTrabajoDeImpresion(trabajo with { Estado = EstadoTrabajoImpresion.Error, Documento = "" }); Recargar(); }
             catch (SqliteException) { }
-            MessageBox.Show(this, "La historia está guardada. Comprueba la impresora y pulsa Reintentar impresión.", "Impresión");
+            MessageBox.Show(this, "La historia está guardada. Comprueba la impresora y pulsa Reintentar impresión.", "Impresión", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
         try

@@ -2,7 +2,7 @@ namespace Gineco;
 
 internal sealed partial class Historias
 {
-    internal static readonly TimeSpan InactividadPermitida = TimeSpan.FromMinutes(10);
+    internal static readonly TimeSpan InactividadPermitida = TimeSpan.FromMinutes(15);
     private readonly System.Windows.Forms.Timer vigilanciaInactividad = new() { Interval = 15_000 };
     private DetectorDeActividad? actividad;
     private Func<string, bool>? verificarClave;
@@ -16,7 +16,7 @@ internal sealed partial class Historias
         if (verificar is null) return;
         verificarClave = verificar;
         limiteInactividad = limite ?? InactividadPermitida;
-        actividad = detector ?? new DetectorDeActividad();
+        actividad = detector ?? new DetectorDeActividad(compartida: ActividadCompartida.Abrir());
         Application.AddMessageFilter(actividad);
         vigilanciaInactividad.Tick += (_, _) => RevisarInactividad();
         Shown += (_, _) => vigilanciaInactividad.Start();
@@ -24,6 +24,7 @@ internal sealed partial class Historias
         {
             vigilanciaInactividad.Dispose();
             Application.RemoveMessageFilter(actividad);
+            if (detector is null) actividad.Dispose();
         };
     }
 
@@ -40,7 +41,9 @@ internal sealed partial class Historias
         vigilanciaInactividad.Stop();
         try
         {
-            var duena = ActiveForm ?? this;
+            // Sin ventana activa (Gineco en segundo plano) se usa la que admite entrada, normalmente el editor:
+            // si la dueña fuera la bandeja deshabilitada, el editor quedaría detrás de otros programas al desbloquear.
+            var duena = ActiveForm ?? Application.OpenForms.Cast<Form>().LastOrDefault(ventana => ventana.CanFocus) ?? this;
             var area = Screen.FromControl(duena).Bounds;
             using var bloqueo = new BloqueoDeSesion(usuario, verificarClave, area);
             bloqueo.ShowDialog(duena);
@@ -49,8 +52,11 @@ internal sealed partial class Historias
         finally
         {
             bloqueada = false;
-            actividad?.Registrar();
-            if (!IsDisposed && !CambioDeMedico) vigilanciaInactividad.Start();
+            if (!IsDisposed)
+            {
+                actividad?.Registrar();
+                if (!CambioDeMedico) vigilanciaInactividad.Start();
+            }
         }
     }
 

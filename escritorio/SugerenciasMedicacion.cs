@@ -31,10 +31,16 @@ internal sealed class SugerenciasMedicacion : FlowLayoutPanel
         AutoSize = true;
         FlowDirection = FlowDirection.TopDown;
         WrapContents = false;
-        Padding = new Padding(12, 9, 12, 7);
+        Padding = new Padding(14, 10, 14, 10);
+        Margin = new Padding(0, 2, 0, 10);
         BackColor = Estilo.Resalte;
+        Estilo.DibujarTarjeta(this);
         Controls.Add(Estilo.Texto("Sugerencias de historias anteriores", 12, true));
         estado.ForeColor = Estilo.Secundario;
+        estado.Margin = new Padding(0, 4, 0, 2);
+        lista.Margin = new Padding(0, 6, 0, 6);
+        vista.Margin = new Padding(0, 0, 0, 6);
+        vista.BackColor = Estilo.Papel;
         Controls.Add(estado);
         Controls.Add(lista);
         Controls.Add(vista);
@@ -44,7 +50,12 @@ internal sealed class SugerenciasMedicacion : FlowLayoutPanel
         {
             if (lista.SelectedItem is MedicacionHistorica item) anadirTexto(item.Texto);
         };
-        SizeChanged += (_, _) => vista.Width = lista.Width = Math.Clamp(Width - Padding.Horizontal - 12, 160, 460);
+        SizeChanged += (_, _) =>
+        {
+            int anchoInterno = Math.Max(160, Width - Padding.Horizontal - 4);
+            vista.Width = lista.Width = anchoInterno;
+            lista.DropDownWidth = Math.Max(490, anchoInterno);
+        };
     }
 
     internal void Actualizar()
@@ -105,7 +116,13 @@ internal sealed class ConfigurarMedicacion : UserControl
         perfil.AccessibleName = "Perfil de sugerencias";
         perfil.Margin = new Padding(0, 10, 14, 0);
         barra.Controls.AddRange([rotulo, perfil, aprobar, retirar]);
-        var nota = Estilo.Encabezado("Sugerencias de medicamentos", "Revisa el texto y aprueba solo sugerencias reutilizables sin datos de pacientes.");
+        var nota = new Panel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(4, 2, 4, 8), BackColor = Estilo.Fondo };
+        var textoNota = Estilo.Texto("Revisa cada texto y aprueba únicamente medicación reutilizable que no contenga datos identificativos de pacientes.", 10);
+        textoNota.ForeColor = Estilo.Secundario;
+        void AjustarNota() => textoNota.MaximumSize = new Size(Math.Max(200, nota.ClientSize.Width - nota.Padding.Horizontal), 0);
+        AjustarNota();
+        nota.SizeChanged += (_, _) => AjustarNota();
+        nota.Controls.Add(textoNota);
         Controls.Add(tabla);
         Controls.Add(sinSugerencias);
         Controls.Add(barra);

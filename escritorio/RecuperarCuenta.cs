@@ -36,7 +36,7 @@ internal sealed class RecuperarCuenta : Form
     {
         if (nueva.Text != confirmacion.Text || nueva.Text.Length < Archivo.MinimoClave)
         {
-            MessageBox.Show(this, $"Las contraseñas deben coincidir y tener al menos {Archivo.MinimoClave} caracteres.");
+            MessageBox.Show(this, $"Las contraseñas deben coincidir y tener al menos {Archivo.MinimoClave} caracteres.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
         try

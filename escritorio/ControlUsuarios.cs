@@ -6,18 +6,19 @@ internal sealed class ControlUsuarios : Form
 {
     private readonly ComboBox usuarios = new()
     {
-        Width = 425,
+        Width = 285,
+        AccessibleName = "Cuenta",
         DropDownStyle = ComboBoxStyle.DropDownList,
         FormattingEnabled = true,
         AutoCompleteSource = AutoCompleteSource.ListItems,
         AutoCompleteMode = AutoCompleteMode.SuggestAppend
     };
-    private readonly TextBox nombre = new() { Width = 425, MaxLength = 300 };
-    private readonly TextBox exequatur = new() { Width = 425, MaxLength = 40 };
-    private readonly TextBox matricula = new() { Width = 425, MaxLength = 40 };
-    private readonly TextBox especialidad = new() { Width = 425, MaxLength = 300 };
-    private readonly TextBox clave = new() { Width = 205, MaxLength = 256, UseSystemPasswordChar = true };
-    private readonly TextBox confirmacion = new() { Width = 205, MaxLength = 256, UseSystemPasswordChar = true };
+    private readonly TextBox nombre = new() { Width = 340, MaxLength = 300 };
+    private readonly TextBox exequatur = new() { Width = 340, MaxLength = 40 };
+    private readonly TextBox matricula = new() { Width = 340, MaxLength = 40 };
+    private readonly TextBox especialidad = new() { Width = 340, MaxLength = 300 };
+    private readonly TextBox clave = new() { Width = 248, MaxLength = 256, UseSystemPasswordChar = true };
+    private readonly TextBox confirmacion = new() { Width = 248, MaxLength = 256, UseSystemPasswordChar = true };
     private readonly Button guardar = Estilo.Boton("Guardar datos", Estilo.Guardar);
     private readonly Button cambiar = Estilo.Boton("Cambiar contraseña", Estilo.Principal);
     private readonly Button recargar = Estilo.Boton("Actualizar lista");
@@ -55,24 +56,44 @@ internal sealed class ControlUsuarios : Form
         this.cambiarClave = cambiarClave;
         Estilo.Ventana(this);
         Text = "Control de usuarios";
-        ClientSize = new Size(550, 610);
-        MinimumSize = new Size(525, 480);
+        ClientSize = new Size(880, 640);
+        MinimumSize = new Size(560, 520);
         StartPosition = FormStartPosition.CenterParent;
         var contenido = Estilo.Columna();
-        contenido.Padding = new Padding(24, 10, 24, 14);
-        Estilo.Campo(contenido, "Cuenta", usuarios);
-        contenido.Controls.Add(recargar);
+        contenido.BackColor = Estilo.Fondo;
+        contenido.Padding = new Padding(22, 12, 22, 14);
+        var filaCuenta = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 0, 10) };
+        usuarios.Margin = new Padding(0, 7, 10, 0);
+        recargar.Margin = Padding.Empty;
+        filaCuenta.Controls.AddRange([usuarios, recargar]);
+        var rotuloCuenta = Estilo.Texto("Cuenta", fuerte: true);
+        rotuloCuenta.Margin = new Padding(0, 4, 0, 2);
+        contenido.Controls.Add(rotuloCuenta);
+        contenido.Controls.Add(filaCuenta);
         PrepararDatos();
         contenido.Controls.Add(datos);
-        estado.MaximumSize = new Size(425, 0);
+        estado.MaximumSize = new Size(440, 0);
         estado.AccessibleRole = AccessibleRole.Alert;
         contenido.Controls.Add(estado);
+        var pie = Estilo.Barra(DockStyle.Bottom);
+        pie.FlowDirection = FlowDirection.RightToLeft;
+        pie.Paint += (_, evento) =>
+        {
+            using var linea = new Pen(Estilo.Linea);
+            evento.Graphics.DrawLine(linea, 0, 0, pie.Width, 0);
+        };
+        var cerrar = Estilo.Boton("Cerrar");
+        cerrar.Margin = new Padding(0, 3, 0, 3);
+        cerrar.DialogResult = DialogResult.Cancel;
+        pie.Controls.Add(cerrar);
         Controls.Add(contenido);
+        Controls.Add(pie);
         Controls.Add(Estilo.Encabezado(Text, "Edita los datos o restablece la contraseña de una cuenta."));
+        CancelButton = cerrar;
         usuarios.Format += (_, evento) =>
         {
             if (evento.ListItem is Medico medico)
-                evento.Value = $"{medico.Nombre} · {medico.MatriculaVisible} {medico.Especialidad} · {medico.Exequatur}{(medico.Administrador ? " · Administrador" : "")}";
+                evento.Value = FormatearCuenta(medico);
         };
         usuarios.SelectedIndexChanged += (_, _) => CargarSeleccion();
         recargar.Click += async (_, _) => await CargarUsuarios();
@@ -88,29 +109,29 @@ internal sealed class ControlUsuarios : Form
         datos.Dock = DockStyle.None;
         datos.AutoSize = true;
         datos.AutoScroll = false;
+        datos.FlowDirection = FlowDirection.LeftToRight;
+        datos.WrapContents = true;
+        datos.BackColor = Estilo.Fondo;
         datos.Padding = Padding.Empty;
         datos.Margin = Padding.Empty;
-        Estilo.Campo(datos, "Nombre", nombre);
-        Estilo.Campo(datos, "Usuario de acceso", exequatur);
-        Estilo.Campo(datos, "Exequátur", matricula);
-        Estilo.Campo(datos, "Especialidad", especialidad);
-        datos.Controls.Add(guardar);
-        var claves = Estilo.Barra(DockStyle.None);
-        claves.Margin = new Padding(0, 10, 0, 0);
-        claves.Padding = Padding.Empty;
-        claves.WrapContents = false;
-        foreach (var (etiqueta, campo) in new[] { ("Nueva contraseña", clave), ("Confirma la contraseña", confirmacion) })
-        {
-            var columna = Estilo.Columna();
-            columna.AutoSize = true;
-            columna.AutoScroll = false;
-            columna.Dock = DockStyle.None;
-            columna.Padding = Padding.Empty;
-            Estilo.Campo(columna, etiqueta, campo);
-            claves.Controls.Add(columna);
-        }
-        datos.Controls.Add(claves);
-        datos.Controls.Add(cambiar);
+        SizeChanged += (_, _) => datos.MaximumSize = new Size(Math.Max(390, ClientSize.Width - 44), 0);
+
+        var tarjetaPerfil = Estilo.Tarjeta("1. Datos profesionales", Estilo.Principal);
+        tarjetaPerfil.Margin = new Padding(0, 0, 14, 12);
+        Estilo.Campo(tarjetaPerfil, "Nombre", nombre);
+        Estilo.Campo(tarjetaPerfil, "Usuario de acceso", exequatur);
+        Estilo.Campo(tarjetaPerfil, "Exequátur", matricula);
+        Estilo.Campo(tarjetaPerfil, "Especialidad", especialidad);
+        tarjetaPerfil.Controls.Add(guardar);
+        datos.Controls.Add(tarjetaPerfil);
+
+        var tarjetaClave = Estilo.Tarjeta("2. Restablecer contraseña", Estilo.Principal);
+        tarjetaClave.Margin = new Padding(0, 0, 0, 12);
+        Estilo.CampoClave(tarjetaClave, "Nueva contraseña", clave);
+        Estilo.CampoClave(tarjetaClave, "Confirma la contraseña", confirmacion);
+        Estilo.AvisoMayusculas(tarjetaClave, clave, confirmacion);
+        tarjetaClave.Controls.Add(cambiar);
+        datos.Controls.Add(tarjetaClave);
     }
 
     private async Task CargarUsuarios()
@@ -140,6 +161,24 @@ internal sealed class ControlUsuarios : Form
         ActualizarControles();
     }
 
+    private static string FormatearCuenta(Medico medico)
+    {
+        var partes = new List<string> { medico.Nombre };
+        if (!string.Equals(medico.MatriculaVisible, medico.Exequatur, StringComparison.OrdinalIgnoreCase))
+            partes.Add($"Exeq. {medico.MatriculaVisible}");
+        if (!string.IsNullOrWhiteSpace(medico.Especialidad))
+            partes.Add(medico.Especialidad.Trim());
+        partes.Add(medico.Exequatur);
+        if (medico.Administrador) partes.Add("Administrador");
+        return string.Join(" · ", partes);
+    }
+
+    private void Informar(string mensaje, bool exito = false)
+    {
+        estado.ForeColor = exito ? Estilo.Guardar : Estilo.Peligro;
+        estado.Text = mensaje;
+    }
+
     private async Task GuardarDatos()
     {
         if (usuarios.SelectedItem is not Medico seleccion) return;
@@ -147,7 +186,7 @@ internal sealed class ControlUsuarios : Form
         string nuevoNombre = nombre.Text.Trim();
         if (nuevo.Length == 0 || nuevoNombre.Length == 0 || matricula.Text.Trim().Length == 0)
         {
-            estado.Text = "Completa el nombre, el usuario y el exequátur.";
+            Informar("Completa el nombre, el usuario y el exequátur.");
             return;
         }
         if (!await Ejecutar(() => editar(seleccion.Exequatur, nuevo, nuevoNombre, matricula.Text.Trim(), especialidad.Text.Trim()))) return;
@@ -155,7 +194,7 @@ internal sealed class ControlUsuarios : Form
         int fila = usuarios.SelectedIndex;
         usuarios.Items[fila] = seleccion with { Exequatur = nuevo, Nombre = nuevoNombre, Matricula = matricula.Text.Trim(), Especialidad = especialidad.Text.Trim() };
         usuarios.SelectedIndex = fila;
-        estado.Text = "Datos de la cuenta actualizados.";
+        Informar("Datos de la cuenta actualizados.", exito: true);
     }
 
     private async Task CambiarClave()
@@ -164,25 +203,26 @@ internal sealed class ControlUsuarios : Form
         string nueva = clave.Text;
         if (nueva.Length < Archivo.MinimoClave || nueva != confirmacion.Text)
         {
-            estado.Text = $"Escribe la misma contraseña en ambos campos. Mínimo {Archivo.MinimoClave} caracteres.";
+            Informar($"Escribe la misma contraseña en ambos campos. Mínimo {Archivo.MinimoClave} caracteres.");
             return;
         }
         if (!await Ejecutar(() => cambiarClave(seleccion.Exequatur, nueva))) return;
         LimpiarClaves();
-        if (!FinalizarSiEsCuentaActual(seleccion)) estado.Text = "Contraseña actualizada.";
+        if (!FinalizarSiEsCuentaActual(seleccion)) Informar("Contraseña actualizada.", exito: true);
     }
 
     private async Task<bool> Ejecutar(Func<Task> operacion)
     {
         ocupado = true;
         ActualizarControles();
+        estado.ForeColor = Estilo.Secundario;
         estado.Text = "Procesando…";
         try { await operacion(); return true; }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException)
-        { estado.Text = error.Message; }
-        catch (SqliteException) { estado.Text = "No se pudo actualizar el archivo local. Vuelve a intentarlo."; }
+        { Informar(error.Message); }
+        catch (SqliteException) { Informar("No se pudo actualizar el archivo local. Vuelve a intentarlo."); }
         catch (Exception error) when (GestionarCuentaCompartida.FalloDeConexion(error))
-        { estado.Text = "Comprueba la conexión y vuelve a intentarlo."; }
+        { Informar("Comprueba la conexión y vuelve a intentarlo."); }
         finally
         {
             ocupado = false;

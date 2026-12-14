@@ -44,6 +44,71 @@ public sealed class SeguridadYRespaldos
         Assert.Equal(TimeSpan.Zero, detector.Inactividad);
     }
 
+    [Theory]
+    [InlineData(0x0104)]
+    [InlineData(0x0201)]
+    [InlineData(0x0204)]
+    [InlineData(0x0207)]
+    [InlineData(0x020A)]
+    [InlineData(0x020B)]
+    [InlineData(0x020E)]
+    [InlineData(0x00A1)]
+    [InlineData(0x00A4)]
+    [InlineData(0x0246)]
+    public void CualquierInteraccionCuentaComoActividad(int tipo)
+    {
+        long ahora = 0;
+        var detector = new DetectorDeActividad(() => ahora);
+        ahora = 14 * 60 * 1000;
+        var mensaje = Message.Create(IntPtr.Zero, tipo, IntPtr.Zero, IntPtr.Zero);
+        detector.PreFilterMessage(ref mensaje);
+        Assert.Equal(TimeSpan.Zero, detector.Inactividad);
+    }
+
+    [Fact]
+    public void UsarUnaVentanaMantieneActivasLasDemas()
+    {
+        string nombre = $@"Local\Gineco.Pruebas.{Guid.NewGuid():N}";
+        long ahora = 0;
+        using var enUso = new DetectorDeActividad(() => ahora, ActividadCompartida.Abrir(nombre));
+        using var olvidada = new DetectorDeActividad(() => ahora, ActividadCompartida.Abrir(nombre));
+        ahora = 20 * 60 * 1000;
+        Assert.True(olvidada.Inactividad >= Historias.InactividadPermitida);
+        var tecla = Message.Create(IntPtr.Zero, 0x0100, IntPtr.Zero, IntPtr.Zero);
+        enUso.PreFilterMessage(ref tecla);
+        Assert.Equal(TimeSpan.Zero, olvidada.Inactividad);
+        ahora += 15 * 60 * 1000;
+        Assert.True(olvidada.Inactividad >= Historias.InactividadPermitida);
+        Assert.True(enUso.Inactividad >= Historias.InactividadPermitida);
+    }
+
+    [Fact]
+    public void DetectaOtraCopiaAbiertaDelMismoPrograma()
+    {
+        var carpeta = Directory.CreateTempSubdirectory("Gineco-Copias-");
+        string programa = $"GinecoCopia{Guid.NewGuid():N}";
+        string ruta = Path.Combine(carpeta.FullName, programa + ".exe");
+        File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), ruta);
+        System.Diagnostics.Process Abrir() => System.Diagnostics.Process.Start(
+            new System.Diagnostics.ProcessStartInfo(ruta, "/q /k") { RedirectStandardInput = true, RedirectStandardOutput = true, CreateNoWindow = true })!;
+        var primera = Abrir();
+        try
+        {
+            Assert.False(VentanasSimultaneas.HayOtras(programa, primera.Id));
+            var segunda = Abrir();
+            try { Assert.True(VentanasSimultaneas.HayOtras(programa, primera.Id)); }
+            finally { segunda.Kill(); segunda.WaitForExit(); segunda.Dispose(); }
+            Assert.False(VentanasSimultaneas.HayOtras(programa, primera.Id));
+        }
+        finally
+        {
+            primera.Kill();
+            primera.WaitForExit();
+            primera.Dispose();
+            carpeta.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public async Task ElRespaldoAutomaticoSeCreaUnaVezAlDiaYConservaLosRecientes()
     {
@@ -200,6 +265,66 @@ public sealed partial class Ventanas
             Assert.True(vistoBloqueado);
             Assert.False(bandeja.Bloqueada);
             Assert.False(bandeja.CambioDeMedico);
+        });
+    }
+
+    [Fact]
+    public Task LaBandejaEsperaQuinceMinutosSinActividadEnNingunaVentana()
+    {
+        return EnVentana(() =>
+        {
+            using var archivo = new Archivo(":memory:");
+            string nombre = $@"Local\Gineco.Pruebas.{Guid.NewGuid():N}";
+            long ahora = 0;
+            using var otraVentana = new DetectorDeActividad(() => ahora, ActividadCompartida.Abrir(nombre));
+            using var detector = new DetectorDeActividad(() => ahora, ActividadCompartida.Abrir(nombre));
+            using var bandeja = new Historias(archivo, new Medico("01", "Médica ficticia", false), verificarClave: _ => true, detectorActividad: detector);
+            bandeja.Show();
+            int bloqueos = 0;
+            using var desbloqueo = new System.Windows.Forms.Timer { Interval = 20 };
+            desbloqueo.Tick += (_, _) =>
+            {
+                if (Application.OpenForms.OfType<BloqueoDeSesion>().FirstOrDefault() is not { } bloqueo) return;
+                desbloqueo.Stop();
+                bloqueos++;
+                Descendientes(bloqueo).OfType<TextBox>().Single().Text = "correcta";
+                Descendientes(bloqueo).OfType<Button>().Single(boton => boton.Text == "Desbloquear").PerformClick();
+            };
+            desbloqueo.Start();
+
+            detector.Registrar();
+            ahora = (15 * 60 * 1000) - 1;
+            bandeja.RevisarInactividad();
+            Assert.Equal(0, bloqueos);
+
+            otraVentana.Registrar();
+            ahora += 14 * 60 * 1000;
+            bandeja.RevisarInactividad();
+            Assert.Equal(0, bloqueos);
+
+            ahora += 60 * 1000;
+            bandeja.RevisarInactividad();
+            Assert.Equal(1, bloqueos);
+        });
+    }
+
+    [Theory]
+    [InlineData(CloseReason.WindowsShutDown)]
+    [InlineData(CloseReason.TaskManagerClosing)]
+    public Task ElBorradorSeGuardaAunqueElCierreNoLoPidaElUsuario(CloseReason motivo)
+    {
+        return EnVentana(() =>
+        {
+            using var archivo = new Archivo(":memory:");
+            var medico = new Medico("1", "Médica ficticia", false);
+            using var editor = new Editor(archivo, medico, null);
+            editor.Show();
+            ((TextBox)editor.Controls.Find("nombre", true).Single()).Text = "Paciente ficticia";
+            var cierre = new FormClosingEventArgs(motivo, false);
+            typeof(Form).GetMethod("OnFormClosing", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .Invoke(editor, [cierre]);
+            Assert.False(cierre.Cancel);
+            Assert.Contains("PACIENTE FICTICIA", archivo.RecuperarBorrador(medico, null)!.Contenido.ToUpperInvariant());
         });
     }
 

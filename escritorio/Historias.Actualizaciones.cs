@@ -5,6 +5,7 @@ internal sealed partial class Historias
     private void PrepararActualizaciones(Control pie, IActualizaciones actualizaciones)
     {
         var boton = Estilo.Boton("Actualizaciones");
+        ayudas.SetToolTip(boton, "Consultar e instalar actualizaciones de Gineco");
         pie.Controls.Add(boton);
         bool listaAlReabrir = false;
         boton.Click += (_, _) =>
@@ -21,7 +22,7 @@ internal sealed partial class Historias
             {
                 listaAlReabrir = await PrepararActualizacion(actualizaciones, cierre.Token);
             }
-            catch (Exception) { }
+            catch (Exception error) { RegistroDiagnostico.RegistrarPorDefecto(error, "Actualizaciones"); }
             finally
             {
                 if (!IsDisposed)
@@ -111,15 +112,24 @@ internal sealed class VentanaActualizaciones : Form
             estado.Text = actualizaciones.Disponible is { } version
                 ? $"Disponible la versión {version}." : "Ya tienes la última versión.";
         }
-        catch (Exception)
+        catch (Exception error)
         {
+            RegistroDiagnostico.RegistrarPorDefecto(error, "Actualizaciones");
             if (!IsDisposed) estado.Text = "No se pudo consultar GitHub. Comprueba la conexión a Internet.";
         }
         finally { if (!IsDisposed) HabilitarAcciones(true); }
     }
 
+    private bool ImpedirSiHayOtrasVentanas()
+    {
+        if (!actualizaciones.HayOtrasVentanas) return false;
+        estado.Text = "Hay otra ventana de Gineco abierta. Guarda el trabajo y ciérrala antes de instalar: la actualización cierra todas las ventanas.";
+        return true;
+    }
+
     private async Task Instalar()
     {
+        if (ImpedirSiHayOtrasVentanas()) return;
         HabilitarAcciones(false);
         estado.Text = "Descargando actualización…";
         var progreso = new Progress<int>(valor =>
@@ -129,12 +139,13 @@ internal sealed class VentanaActualizaciones : Form
         try
         {
             await actualizaciones.Descargar(((IProgress<int>)progreso).Report, cierre.Token);
-            if (IsDisposed || cierre.IsCancellationRequested) return;
+            if (IsDisposed || cierre.IsCancellationRequested || ImpedirSiHayOtrasVentanas()) return;
             actualizaciones.AplicarAlCerrar();
             DialogResult = DialogResult.OK;
         }
-        catch (Exception)
+        catch (Exception error)
         {
+            RegistroDiagnostico.RegistrarPorDefecto(error, "Actualizaciones");
             if (!IsDisposed) estado.Text = "No se pudo instalar la actualización. Puedes volver a intentarlo.";
         }
         finally { if (!IsDisposed) HabilitarAcciones(true); }

@@ -5,10 +5,20 @@ internal sealed class AccesoCompartido : Form
     private readonly CuentasCompartidas cuentas;
     private readonly Archivo? archivo;
     private readonly string? archivoVinculo;
-    private readonly TextBox usuario = new() { Width = 320, MaxLength = 80, Name = "exequaturCompartido" };
-    private readonly TextBox clave = new() { Width = 320, MaxLength = 256, UseSystemPasswordChar = true, Name = "claveCompartida" };
+    private readonly TextBox usuario = new() { Width = 352, MaxLength = 80, Name = "exequaturCompartido" };
+    private readonly TextBox clave = new() { Width = 264, MaxLength = 256, UseSystemPasswordChar = true, Name = "claveCompartida" };
     private readonly Label estado = Estilo.Texto("", 10);
     private readonly FlowLayoutPanel contenido = Estilo.Columna();
+    private readonly FlowLayoutPanel tarjeta = new()
+    {
+        Name = "tarjetaAcceso",
+        AutoSize = true,
+        FlowDirection = FlowDirection.TopDown,
+        WrapContents = false,
+        BackColor = Estilo.Papel,
+        Padding = new Padding(26, 22, 26, 22),
+        Margin = Padding.Empty
+    };
     private readonly CancellationTokenSource cierre = new();
     private readonly SugerenciasDeAcceso? sugerencias;
 
@@ -24,23 +34,42 @@ internal sealed class AccesoCompartido : Form
         this.archivoVinculo = archivoVinculo;
         Estilo.Ventana(this);
         Text = archivo is null ? "Autorizar como administrador" : "Iniciar sesión en Gineco";
-        ClientSize = new Size(485, 520);
+        ClientSize = new Size(540, archivo is null ? 430 : 620);
+        MinimumSize = new Size(490, archivo is null ? 400 : 540);
         StartPosition = FormStartPosition.CenterParent;
-        contenido.Padding = new Padding(24, 10, 24, 20);
-        Estilo.Campo(contenido, "Usuario de acceso", usuario);
+        contenido.BackColor = Estilo.Fondo;
+        contenido.Padding = new Padding(24, 14, 24, 20);
+        Estilo.DibujarTarjeta(tarjeta, Estilo.Principal);
+        var servicio = Estilo.Texto("EMERGENCIA GINECOLÓGICA", 9, true);
+        servicio.ForeColor = Estilo.Principal;
+        servicio.Margin = new Padding(0, 0, 0, 2);
+        tarjeta.Controls.Add(servicio);
+        var tituloTarjeta = Estilo.Texto(archivo is null ? "Autorización requerida" : "Acceso del personal", 14, true);
+        tituloTarjeta.Margin = new Padding(0, 0, 0, 4);
+        tarjeta.Controls.Add(tituloTarjeta);
+        if (actualizaciones is { Instalada: false })
+            tarjeta.Controls.Add(Estilo.Insignia($"Compilación local · v{actualizaciones.Version}", Estilo.FondoInsignia, Estilo.Principal));
+        Estilo.Campo(tarjeta, "Usuario de acceso", usuario);
         sugerencias = PrepararSugerencias(sugerir);
-        Estilo.Campo(contenido, "Contraseña", clave);
+        Estilo.CampoClave(tarjeta, "Contraseña", clave, "Contraseña de tu cuenta");
+        Estilo.AvisoMayusculas(tarjeta, clave);
         var entrar = Estilo.Boton(archivo is null ? "Autorizar" : "Iniciar sesión", Estilo.Principal);
+        entrar.Width = 352;
+        entrar.Margin = new Padding(0, 6, 0, 6);
         entrar.Click += async (_, _) => await Ejecutar(Iniciar);
-        contenido.Controls.Add(entrar);
-        estado.MaximumSize = new Size(380, 0);
+        tarjeta.Controls.Add(entrar);
+        estado.MaximumSize = new Size(352, 0);
         estado.AccessibleRole = AccessibleRole.Alert;
-        contenido.Controls.Add(estado);
+        tarjeta.Controls.Add(estado);
         if (archivo is not null) AgregarOpciones(actualizaciones);
+        contenido.Controls.Add(tarjeta);
+        void CentrarTarjeta() => tarjeta.Margin = new Padding(Math.Max(0, (contenido.ClientSize.Width - contenido.Padding.Horizontal - tarjeta.Width) / 2), 6, 0, 12);
+        contenido.SizeChanged += (_, _) => CentrarTarjeta();
+        tarjeta.SizeChanged += (_, _) => CentrarTarjeta();
         Controls.Add(contenido);
         Controls.Add(Estilo.Encabezado(Text, archivo is null ? "Usa tu cuenta de administración." : "Usa tu cuenta de Gineco en cualquier puesto."));
         AcceptButton = entrar;
-        Shown += (_, _) => usuario.Focus();
+        Shown += (_, _) => { CentrarTarjeta(); usuario.Focus(); };
         FormClosed += (_, _) => cierre.Cancel();
         Disposed += (_, _) =>
         {
@@ -56,51 +85,64 @@ internal sealed class AccesoCompartido : Form
         usuario.PlaceholderText = "Escribe tu usuario o busca por nombre";
         sugerir ??= cuentas.PuedeSugerir ? cuentas.Sugerir : null;
         var directorio = new SugerenciasDeAcceso(usuario, clave, () => archivo?.SugerenciasLocales() ?? [], sugerir);
-        contenido.Controls.Add(directorio.Lista);
+        directorio.Lista.Width = 352;
+        tarjeta.Controls.Add(directorio.Lista);
         return directorio;
     }
 
     private void AgregarOpciones(IActualizaciones? actualizaciones)
     {
+        tarjeta.Controls.Add(Estilo.Separador(352, 8));
         var acciones = Estilo.Barra(DockStyle.None);
-        acciones.Padding = new Padding(0, 10, 0, 0);
+        acciones.Padding = Padding.Empty;
+        acciones.Margin = Padding.Empty;
+        acciones.MaximumSize = new Size(358, 0);
         var registrar = Estilo.Boton("Registrarse");
         registrar.Click += async (_, _) => await Ejecutar(async () =>
         {
-            if (await GestionarCuentaCompartida.Registrar(this, cuentas, cierre.Token)) estado.Text = "Cuenta registrada. Ya puedes iniciar sesión.";
+            if (await GestionarCuentaCompartida.Registrar(this, cuentas, cierre.Token)) Informar("Cuenta registrada. Ya puedes iniciar sesión.", exito: true);
         });
         var recuperar = Estilo.Boton("Olvidé mi contraseña");
         recuperar.Click += (_, _) =>
         {
             if (GestionarCuentaCompartida.Recuperar(this, cuentas, usuario.Text.Trim()))
-                estado.Text = "Contraseña actualizada. Ya puedes iniciar sesión.";
+                Informar("Contraseña actualizada. Ya puedes iniciar sesión.", exito: true);
         };
         acciones.Controls.AddRange([registrar, recuperar]);
-        contenido.Controls.Add(acciones);
+        tarjeta.Controls.Add(acciones);
         if (actualizaciones is not null)
         {
             var actualizar = Estilo.Boton($"Actualizaciones · {actualizaciones.Version}");
+            actualizar.Margin = new Padding(0, 6, 0, 2);
             actualizar.Click += (_, _) =>
             {
                 using var ventana = new VentanaActualizaciones(actualizaciones);
                 if (ventana.ShowDialog(this) == DialogResult.OK) Close();
             };
-            contenido.Controls.Add(actualizar);
+            tarjeta.Controls.Add(actualizar);
         }
 
         if (archivo!.UsuariosActivos().Any(medico => !medico.Administrador))
         {
             var migrar = Estilo.Boton("Activar mi cuenta médica anterior");
+            migrar.Margin = new Padding(0, 4, 0, 2);
             migrar.Click += async (_, _) => await Ejecutar(ActivarCuentaMedica);
-            contenido.Controls.Add(migrar);
+            tarjeta.Controls.Add(migrar);
         }
 
         if (File.Exists(archivoVinculo))
         {
             var vincular = Estilo.Boton("Activar mi cuenta de administrador");
+            vincular.Margin = new Padding(0, 4, 0, 2);
             vincular.Click += async (_, _) => await Ejecutar(Vincular);
-            contenido.Controls.Add(vincular);
+            tarjeta.Controls.Add(vincular);
         }
+    }
+
+    private void Informar(string mensaje, bool exito = false)
+    {
+        estado.ForeColor = exito ? Estilo.Guardar : Estilo.Peligro;
+        estado.Text = mensaje;
     }
 
     private async Task Iniciar()
@@ -108,13 +150,13 @@ internal sealed class AccesoCompartido : Form
         string identificador = usuario.Text.Trim();
         if (identificador.Length is 0 or > 40 || clave.Text.Length == 0)
         {
-            estado.Text = "Escribe el usuario de acceso y la contraseña. También puedes elegir tu nombre de la lista.";
+            Informar("Escribe el usuario de acceso y la contraseña. También puedes elegir tu nombre de la lista.");
             return;
         }
         var sesion = await cuentas.Entrar(identificador, clave.Text, cierre.Token);
         if (sesion is null || archivo is null && !sesion.Medico.Administrador)
         {
-            estado.Text = "Verifica el usuario y la contraseña.";
+            Informar("Verifica el usuario y la contraseña.");
             return;
         }
         if (archivo is not null)
@@ -132,13 +174,13 @@ internal sealed class AccesoCompartido : Form
     {
         if (archivo!.Entrar(usuario.Text.Trim(), clave.Text) is not { Administrador: false } medico)
         {
-            estado.Text = "Escribe el usuario y la contraseña de tu cuenta médica anterior.";
+            Informar("Escribe el usuario y la contraseña de tu cuenta médica anterior.");
             return;
         }
         var autorizacion = GestionarCuentaCompartida.Autorizar(this, cuentas);
         if (autorizacion is null)
         {
-            estado.Text = "La activación requiere autorización de un administrador de Gineco.";
+            Informar("La activación requiere autorización de un administrador de Gineco.");
             return;
         }
         await GestionarCuentaCompartida.ActivarMedico(archivo, cuentas, autorizacion, medico, clave.Text, cierre.Token);
@@ -151,7 +193,7 @@ internal sealed class AccesoCompartido : Form
             string.Equals(medico.Exequatur, usuario.Text.Trim(), StringComparison.OrdinalIgnoreCase));
         if (candidato is null || archivo.Entrar(candidato.Exequatur, candidato.Nombre, clave.Text) is not { Administrador: true } admin)
         {
-            estado.Text = "Introduce las credenciales del administrador de esta PC.";
+            Informar("Introduce las credenciales del administrador de esta PC.");
             return;
         }
         var codigo = (await File.ReadAllTextAsync(archivoVinculo!, cierre.Token)).Trim();
@@ -164,16 +206,17 @@ internal sealed class AccesoCompartido : Form
     {
         sugerencias?.Limpiar();
         contenido.Enabled = false;
+        estado.ForeColor = Estilo.Secundario;
         estado.Text = "Consultando las cuentas de Gineco…";
         try { await accion(); }
-        catch (InvalidOperationException error) { estado.Text = error.Message; }
+        catch (InvalidOperationException error) { Informar(error.Message); }
         catch (Microsoft.Data.Sqlite.SqliteException)
         {
-            estado.Text = "No se pudo consultar el archivo de este puesto. Vuelve a intentarlo.";
+            Informar("No se pudo consultar el archivo de este puesto. Vuelve a intentarlo.");
         }
         catch (Exception error) when (GestionarCuentaCompartida.FalloDeConexion(error))
         {
-            if (!IsDisposed) estado.Text = "No se pudo completar la solicitud. Comprueba la conexión e inténtalo de nuevo.";
+            if (!IsDisposed) Informar("No se pudo completar la solicitud. Comprueba la conexión e inténtalo de nuevo.");
         }
         finally { if (!IsDisposed) contenido.Enabled = true; }
     }

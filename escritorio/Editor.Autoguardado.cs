@@ -30,7 +30,10 @@ internal sealed partial class Editor
         Shown += (_, _) => temporizadorBorrador.Start();
         FormClosing += (_, evento) =>
         {
-            if (!guardadoConfirmado && !AutoguardarBorrador() && evento.CloseReason == CloseReason.UserClosing)
+            if (guardadoConfirmado || AutoguardarBorrador() || evento.CloseReason != CloseReason.UserClosing) return;
+            if (MessageBox.Show(this,
+                "No se pudo guardar el borrador automáticamente. ¿Cerrar de todos modos sin guardar los últimos cambios?",
+                Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                 evento.Cancel = true;
         };
         Disposed += (_, _) => temporizadorBorrador.Dispose();

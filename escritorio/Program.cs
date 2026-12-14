@@ -9,11 +9,13 @@ internal static class Program
     [STAThread]
     private static void Main()
     {
-        VelopackApp.Build().Run();
+        VelopackApp.Build().SetAutoApplyOnStartup(!VentanasSimultaneas.HayOtras()).Run();
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         ApplicationConfiguration.Initialize();
+        var carpeta = RegistroDiagnostico.CarpetaPorDefecto;
+        InstalarManejadoresGlobales(carpeta);
         try
         {
-            var carpeta = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Gineco");
             Directory.CreateDirectory(carpeta);
             string baseClinica = Path.Combine(carpeta, "historias.sqlite3");
             ProteccionLocal.Proteger(carpeta, baseClinica);
@@ -23,9 +25,31 @@ internal static class Program
         }
         catch (Exception error) when (error is IOException or SqliteException or UnauthorizedAccessException)
         {
+            RegistroDiagnostico.Registrar(carpeta, error, "Arranque");
             MessageBox.Show("No se pudo abrir el archivo clínico local.", Clinica.Titulo, MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
+
+    internal const string MensajeFalloInesperado =
+        "Ocurrió un problema inesperado. Si tenías una historia abierta, el borrador recuperable se conserva al volver a abrirla.";
+
+    private static void InstalarManejadoresGlobales(string carpeta)
+    {
+        Application.ThreadException += (_, evento) => ManejarFalloInterfaz(carpeta, evento.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, evento) => ManejarFalloDominio(carpeta, evento.ExceptionObject);
+    }
+
+    internal static void ManejarFalloInterfaz(string carpeta, Exception? error, Action<string>? avisar = null)
+    {
+        RegistroDiagnostico.Registrar(carpeta, error, "Interfaz");
+        (avisar ?? MostrarAvisoFallo)(MensajeFalloInesperado);
+    }
+
+    internal static void ManejarFalloDominio(string carpeta, object? error) =>
+        RegistroDiagnostico.Registrar(carpeta, error as Exception, "Dominio");
+
+    private static void MostrarAvisoFallo(string mensaje) =>
+        MessageBox.Show(mensaje, Clinica.Titulo, MessageBoxButtons.OK, MessageBoxIcon.Warning);
 
     internal static void IniciarCompartido(Archivo archivo, IActualizaciones? actualizaciones, CuentasCompartidas cuentas,
         string? vinculo = null, Func<HttpClient?>? conectar = null)
@@ -39,8 +63,8 @@ internal static class Program
             try
             {
                 var verificador = acceso.Verificador;
-            using var historias = new Historias(archivo, sesion.Medico, conectar, actualizaciones: actualizaciones, cuentasCompartidas: cuentas,
-                verificarClave: verificador is null ? null : verificador.Comprobar);
+                using var historias = new Historias(archivo, sesion.Medico, conectar, actualizaciones: actualizaciones, cuentasCompartidas: cuentas,
+                    verificarClave: verificador is null ? null : verificador.Comprobar);
                 Application.Run(historias);
                 if (!historias.CambioDeMedico) return;
             }
@@ -70,7 +94,7 @@ internal static class Program
                 if (!historias.CambioDeMedico) return;
                 continue;
             }
-            MessageBox.Show("Verifica el usuario de acceso y la contraseña.", Clinica.Titulo);
+            MessageBox.Show("Verifica el usuario de acceso y la contraseña.", Clinica.Titulo, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 }
@@ -109,6 +133,7 @@ internal sealed class Cuenta : Form
             Estilo.Campo(campos, "Especialidad", especialidad);
         }
         Estilo.Campo(campos, "Contraseña", clave);
+        Estilo.AvisoMayusculas(campos, clave);
         var aceptar = Estilo.Boton(archivo is null ? "Guardar cuenta" : "Continuar", Estilo.Principal);
         aceptar.Click += (_, _) => ValidarAcceso(archivo is not null);
         campos.Controls.Add(aceptar);
@@ -133,7 +158,7 @@ internal sealed class Cuenta : Form
     {
         if ((inicioSesion || (Matricula.Length > 0 && Nombre.Length > 0)) && Exequatur.Length > 0 && Clave.Length >= Archivo.MinimoClave)
             DialogResult = DialogResult.OK;
-        else MessageBox.Show(this, $"Completa los campos. La contraseña debe tener al menos {Archivo.MinimoClave} caracteres.");
+        else MessageBox.Show(this, $"Completa los campos. La contraseña debe tener al menos {Archivo.MinimoClave} caracteres.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
     private FlowLayoutPanel CrearNavegacion(Archivo archivo)
@@ -205,8 +230,8 @@ internal sealed partial class Historias : Form
         Estilo.Ventana(this);
         Text = "Historias clínicas";
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(1020, 620);
-        MinimumSize = new Size(780, 540);
+        ClientSize = new Size(1020, 650);
+        MinimumSize = new Size(820, 620);
 
         var cabecera = CrearCabecera(verificarClave is not null);
         var acciones = Estilo.Barra(DockStyle.Top);
@@ -223,6 +248,7 @@ internal sealed partial class Historias : Form
             ayudas.SetToolTip(alta, "Crear la cuenta de un médico");
             configuracion = Estilo.Boton("Configuración");
             configuracion.Click += (_, _) => Configurar();
+            ayudas.SetToolTip(configuracion, "Administrar perfiles clínicos, sugerencias, respaldos y usuarios");
         }
         var barraSuperior = CrearBarraSuperior(acciones, configuracion, actualizaciones);
         var pie = CrearPie();
@@ -238,11 +264,12 @@ internal sealed partial class Historias : Form
         buscar.TextChanged += (_, _) => Filtrar();
         PrepararAtajos();
 
-        var marco = new Panel { Dock = DockStyle.Fill, Padding = new Padding(18, 10, 18, 10) };
+        var marco = new Panel { Dock = DockStyle.Fill, Padding = new Padding(18, 6, 18, 6) };
         marco.Controls.Add(lista);
         marco.Controls.Add(bandejaVacia);
         Controls.Add(marco);
         Controls.Add(CrearFiltros());
+        Controls.Add(CrearResumenSeleccion());
         Controls.Add(pie);
         Controls.Add(barraSuperior);
         Controls.Add(CrearBannerSeguridad());
@@ -268,14 +295,16 @@ internal sealed partial class Historias : Form
         lista.ReadOnly = true;
         lista.RowTemplate.Height = 46;
         lista.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False;
-        var paciente = new DataGridViewTextBoxColumn { HeaderText = "Paciente", DataPropertyName = nameof(FilaHistoria.Nombre), FillWeight = 49, MinimumWidth = 160 };
+        var paciente = new DataGridViewTextBoxColumn { HeaderText = "Paciente", DataPropertyName = nameof(FilaHistoria.Nombre), FillWeight = 46, MinimumWidth = 160 };
         paciente.DefaultCellStyle.Font = Estilo.LetraFecha;
         lista.Columns.Add(paciente);
-        lista.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Cédula", DataPropertyName = nameof(FilaHistoria.Cedula), FillWeight = 17, MinimumWidth = 120 });
+        lista.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Cédula", DataPropertyName = nameof(FilaHistoria.Cedula), FillWeight = 16, MinimumWidth = 114 });
         lista.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Fecha y hora", DataPropertyName = nameof(FilaHistoria.Fecha), FillWeight = 25, MinimumWidth = 184 });
-        lista.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Admisión", DataPropertyName = nameof(FilaHistoria.Visita), FillWeight = 12, MinimumWidth = 87 });
-        lista.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Estado", DataPropertyName = nameof(FilaHistoria.Estado), FillWeight = 24, MinimumWidth = 163 });
+        lista.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Admisión", DataPropertyName = nameof(FilaHistoria.Visita), FillWeight = 13, MinimumWidth = 104 });
+        lista.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Estado", DataPropertyName = nameof(FilaHistoria.Estado), FillWeight = 22, MinimumWidth = 138 });
         lista.CellFormatting += ColorearEstado;
+        lista.CellPainting += PintarCeldaBandeja;
+        lista.RowPostPaint += PintarLlegadaReciente;
     }
 
     private static void Accion(Control panel, string texto, Action ejecutar, Color? color = null)
@@ -296,6 +325,7 @@ internal sealed partial class Historias : Form
         imprimir.Enabled = individual && fila?.Atencion?.Finalizada == true;
         imprimir.Text = fila?.Impresion == EstadoTrabajoImpresion.Error ? "Reintentar impresión" : "Imprimir";
         retirar.Enabled = fila is not null;
+        ActualizarResumenSeleccion(fila, lista.SelectedRows.Count);
     }
 
     private bool PuedeAbrir(FilaHistoria? fila) => fila is not null && (fila.Admision?.SoloRemota != true || enlace is not null);
@@ -331,7 +361,7 @@ internal sealed partial class Historias : Form
         }
         catch (Exception error) when (error is SqliteException or InvalidOperationException or ArgumentException)
         {
-            MessageBox.Show(this, "No se pudo retirar la selección. Actualiza el listado y vuelve a intentarlo.", Text);
+            MessageBox.Show(this, "No se pudo retirar la selección. Actualiza el listado y vuelve a intentarlo.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 
@@ -382,7 +412,7 @@ internal sealed partial class Historias : Form
             CambioDeMedico = true;
             origen.Close();
         }
-        catch (InvalidOperationException error) { MessageBox.Show(origen, error.Message, Text); }
+        catch (InvalidOperationException error) { MessageBox.Show(origen, error.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
     }
 
     private ControlUsuarios? AbrirControlUsuarios(Form origen)
@@ -401,9 +431,9 @@ internal sealed partial class Historias : Form
             else if (await GestionarCuentaCompartida.Registrar(this, cuentasCompartidas, cierre.Token) && !IsDisposed)
                 resultados.Text = "Cuenta registrada. Ya se puede usar en otra computadora.";
         }
-        catch (InvalidOperationException error) { MessageBox.Show(this, error.Message, Text); }
+        catch (InvalidOperationException error) { MessageBox.Show(this, error.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         catch (Exception error) when (GestionarCuentaCompartida.FalloDeConexion(error))
-        { if (!IsDisposed) MessageBox.Show(this, "Comprueba la conexión y vuelve a intentarlo.", Text); }
+        { if (!IsDisposed) MessageBox.Show(this, "Comprueba la conexión y vuelve a intentarlo.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         finally { if (!IsDisposed) boton.Enabled = true; }
     }
 
@@ -440,7 +470,7 @@ internal sealed partial class Historias : Form
         try
         {
             Informe.Exportar(preparada.Atencion, selector.FileName);
-            if (MessageBox.Show(this, "PDF guardado. ¿Deseas abrirlo?", Text, MessageBoxButtons.YesNo) == DialogResult.Yes)
+            if (MessageBox.Show(this, "PDF guardado. ¿Deseas abrirlo?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
                 Process.Start(new ProcessStartInfo(selector.FileName) { UseShellExecute = true });
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)

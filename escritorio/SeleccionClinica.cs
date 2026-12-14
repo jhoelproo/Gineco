@@ -39,10 +39,11 @@ internal sealed class SeleccionClinica : FlowLayoutPanel
 
     internal void Elegir(string valor)
     {
+        string limpio = valor.Trim();
         foreach (var casilla in casillas)
         {
             casilla.CheckedChanged -= AlSeleccionar;
-            casilla.Checked = casilla.Text == valor;
+            casilla.Checked = string.Equals(casilla.Text, limpio, StringComparison.OrdinalIgnoreCase);
             casilla.CheckedChanged += AlSeleccionar;
         }
         Editada?.Invoke(this, EventArgs.Empty);

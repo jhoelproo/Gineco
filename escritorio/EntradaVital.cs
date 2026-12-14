@@ -26,9 +26,22 @@ internal sealed class EntradaVital : FlowLayoutPanel
         presion = clave == "ta";
         decimalPermitido = clave is "temperatura" or "spo2";
         AutoSize = true;
-        WrapContents = false;
+        WrapContents = true;
+        BackColor = Estilo.Superficie;
+        Padding = new Padding(10, 8, 10, 8);
+        Margin = new Padding(0, 0, 0, 10);
+        Estilo.DibujarTarjeta(this);
         AccessibleName = etiqueta;
         primera.AccessibleName = presion ? "Presión sistólica" : etiqueta;
+        primera.PlaceholderText = clave switch
+        {
+            "temperatura" => "36,8",
+            "fc" => "80",
+            "fr" => "16",
+            "spo2" => "98",
+            "pc" => "0",
+            _ => ""
+        };
         Controls.Add(primera);
         primera.TextChanged += (_, _) => Cambiar();
 
@@ -63,22 +76,43 @@ internal sealed class EntradaVital : FlowLayoutPanel
     {
         string unidad = SignoVital.Buscar(clave)?.Unidad ?? "";
         string habitual = RangosVitales.Indicacion(clave);
-        if (unidad.Length > 0 || habitual.Length > 0)
+        Control finPrimeraLinea = segunda is not null && Controls.Contains(segunda) ? segunda : primera;
+        Label? ayuda = null;
+        if (unidad.Length > 0)
         {
             var rotulo = Estilo.Texto(unidad, 11, true);
             rotulo.Margin = new Padding(4, 6, 6, 0);
             rotulo.AccessibleName = $"Unidad de {AccessibleName}";
-            if (unidad.Length > 0) Controls.Add(rotulo);
-            var ayuda = Estilo.Texto(habitual.Length > 0 ? $"Habitual {habitual}" : "", 9);
-            ayuda.ForeColor = Estilo.Secundario;
-            ayuda.Margin = new Padding(2, 9, 6, 0);
-            if (habitual.Length > 0) Controls.Add(ayuda);
+            Controls.Add(rotulo);
+            finPrimeraLinea = rotulo;
         }
-        advertencia.Margin = new Padding(2, 9, 0, 0);
-        advertencia.ForeColor = SystemInformation.HighContrast ? Estilo.Tinta : Color.FromArgb(155, 47, 34);
+        SetFlowBreak(finPrimeraLinea, true);
+        if (habitual.Length > 0)
+        {
+            ayuda = Estilo.Texto($"Habitual {habitual}", 9);
+            ayuda.ForeColor = Estilo.Secundario;
+            ayuda.Margin = new Padding(0, 3, 0, 0);
+            Controls.Add(ayuda);
+            SetFlowBreak(ayuda, true);
+        }
+        advertencia.Margin = new Padding(0, 3, 0, 0);
+        advertencia.ForeColor = Estilo.Peligro;
         advertencia.AccessibleRole = AccessibleRole.Alert;
         advertencia.Visible = false;
         Controls.Add(advertencia);
+        void AjustarAnchoTexto()
+        {
+            if (Parent is null) return;
+            int maximo = Math.Max(140, Parent.ClientSize.Width - Padding.Horizontal - 12);
+            if (ayuda is not null) ayuda.MaximumSize = new Size(maximo, 0);
+            advertencia.MaximumSize = new Size(maximo, 0);
+        }
+        ParentChanged += (_, _) =>
+        {
+            if (Parent is null) return;
+            AjustarAnchoTexto();
+            Parent.SizeChanged += (_, _) => AjustarAnchoTexto();
+        };
     }
 
     private void Cambiar()
@@ -91,6 +125,7 @@ internal sealed class EntradaVital : FlowLayoutPanel
     {
         string valor = Texto();
         var revision = valor.Length == 0 || valor == original ? new RevisionVital(NivelVital.Normal, "") : RangosVitales.Revisar(clave, valor);
+        advertencia.ForeColor = revision.Nivel == NivelVital.Imposible ? Estilo.Peligro : Estilo.Atencion;
         advertencia.Text = revision.Nivel == NivelVital.Normal ? "" : (revision.Nivel == NivelVital.Imposible ? "⚠ " : "") + revision.Mensaje;
         advertencia.Visible = advertencia.Text.Length > 0;
     }
@@ -111,9 +146,15 @@ internal sealed class EntradaVital : FlowLayoutPanel
         }
     }
 
-    internal bool TieneValor => primera.Text.Trim().Length > 0;
+    internal bool TieneValor => Texto() is { Length: > 0 } valor &&
+        (valor == original || (FormatoValido(valor) && !advertencia.Text.StartsWith('⚠')));
 
-    internal bool Imposible => advertencia.Text.StartsWith('⚠');
+    internal bool Imposible => advertencia.Text.StartsWith('⚠') ||
+        (Texto() is { Length: > 0 } valor && valor != original && !FormatoValido(valor));
+
+    private string PatronFormato => presion ? @"^[0-9]+/[0-9]+$" : decimalPermitido ? @"^[0-9]+([.,][0-9]+)?$" : @"^[0-9]+$";
+
+    private bool FormatoValido(string valor) => Regex.IsMatch(valor, PatronFormato);
 
     internal EdicionVital CapturarEdicion() => new(primera.Text, segunda?.Text);
 
@@ -135,8 +176,7 @@ internal sealed class EntradaVital : FlowLayoutPanel
     {
         string valor = Texto();
         if (valor == original || valor.Length == 0) return valor;
-        string formato = presion ? @"^[0-9]+/[0-9]+$" : decimalPermitido ? @"^[0-9]+([.,][0-9]+)?$" : @"^[0-9]+$";
-        if (!Regex.IsMatch(valor, formato))
+        if (!FormatoValido(valor))
             throw new ArgumentException(presion ? "Completa la presión arterial con ambos números." : $"Escribe un valor numérico en {AccessibleName}.");
         if (RangosVitales.Revisar(clave, valor) is { Nivel: NivelVital.Imposible } revision)
             throw new ArgumentException(revision.Mensaje);

@@ -155,6 +155,36 @@ public sealed partial class Ventanas
         });
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NoSeInstalaMientrasHayaOtraVentanaDeGineco(bool seAbreDuranteLaDescarga)
+    {
+        await EnVentana(() =>
+        {
+            var descarga = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var actualizaciones = new ActualizacionesDePrueba { HayOtrasVentanas = !seAbreDuranteLaDescarga, DescargaControlada = descarga };
+            using var ventana = new VentanaActualizaciones(actualizaciones);
+            ventana.Show();
+            Button Boton(string texto) => Descendientes(ventana).OfType<Button>().Single(b => b.Text == texto);
+            var instalar = Boton("Instalar y reiniciar");
+            Boton("Buscar ahora").PerformClick();
+            EsperarHasta(() => instalar.Enabled);
+            instalar.PerformClick();
+            actualizaciones.HayOtrasVentanas = true;
+            descarga.SetResult();
+            EsperarHasta(() => Descendientes(ventana).OfType<Label>().Any(l => l.Text.StartsWith("Hay otra ventana de Gineco abierta")));
+            Assert.Equal(seAbreDuranteLaDescarga ? 1 : 0, actualizaciones.Descargas);
+            Assert.False(actualizaciones.Aplicada);
+
+            actualizaciones.HayOtrasVentanas = false;
+            EsperarHasta(() => instalar.Enabled);
+            instalar.PerformClick();
+            EsperarHasta(() => ventana.DialogResult == DialogResult.OK);
+            Assert.True(actualizaciones.Aplicada);
+        });
+    }
+
     [Fact]
     public async Task UnaInstalacionPortableIndicaComoHabilitarLasActualizaciones()
     {
@@ -248,6 +278,7 @@ public sealed partial class Ventanas
     {
         public string Version => "0.1.0-beta.3";
         public bool Instalada { get; init; } = true;
+        public bool HayOtrasVentanas { get; set; }
         public string? Disponible { get; private set; }
         public int Consultas { get; private set; }
         public int Descargas { get; private set; }

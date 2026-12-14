@@ -19,34 +19,48 @@ internal sealed class VerificadorDeClave
     private byte[] Derivar(string clave) => Rfc2898DeriveBytes.Pbkdf2(clave, sal, Iteraciones, HashAlgorithmName.SHA256, 32);
 }
 
-/// <summary>Registra la última pulsación de teclado o ratón dentro de Gineco.</summary>
-internal sealed class DetectorDeActividad : IMessageFilter
+/// <summary>Registra la última interacción con Gineco: teclado, ratón, rueda, pantalla táctil, barra de título
+/// y barras de desplazamiento. Con <see cref="ActividadCompartida"/> cuenta la de todas las copias abiertas.</summary>
+internal sealed class DetectorDeActividad : IMessageFilter, IDisposable
 {
     private const int TeclaPulsada = 0x0100, TeclaSistema = 0x0104, RatonMovido = 0x0200,
-        IzquierdoPulsado = 0x0201, DerechoPulsado = 0x0204, CentralPulsado = 0x0207, Rueda = 0x020A;
+        IzquierdoPulsado = 0x0201, DerechoPulsado = 0x0204, CentralPulsado = 0x0207, Rueda = 0x020A,
+        LateralPulsado = 0x020B, RuedaHorizontal = 0x020E, MarcoMovido = 0x00A0, MarcoIzquierdoPulsado = 0x00A1,
+        MarcoDerechoPulsado = 0x00A4, PunteroPulsado = 0x0246;
     private readonly Func<long> reloj;
+    private readonly ActividadCompartida? compartida;
+    private long propia;
     private Point ultimaPosicion = Point.Empty;
 
-    internal DetectorDeActividad(Func<long>? reloj = null)
+    internal DetectorDeActividad(Func<long>? reloj = null, ActividadCompartida? compartida = null)
     {
+        // TickCount64 cuenta desde el arranque de Windows, por lo que vale lo mismo en todas las copias.
         this.reloj = reloj ?? (() => Environment.TickCount64);
-        UltimaActividad = this.reloj();
+        this.compartida = compartida;
+        Registrar();
     }
 
-    internal long UltimaActividad { get; private set; }
+    internal long UltimaActividad => compartida is null ? propia : Math.Max(propia, compartida.Ultima);
 
     internal TimeSpan Inactividad => TimeSpan.FromMilliseconds(reloj() - UltimaActividad);
 
-    internal void Registrar() => UltimaActividad = reloj();
+    internal void Registrar()
+    {
+        propia = reloj();
+        compartida?.Ultima = propia;
+    }
+
+    public void Dispose() => compartida?.Dispose();
 
     public bool PreFilterMessage(ref Message mensaje)
     {
         switch (mensaje.Msg)
         {
-            case TeclaPulsada or TeclaSistema or IzquierdoPulsado or DerechoPulsado or CentralPulsado or Rueda:
+            case TeclaPulsada or TeclaSistema or IzquierdoPulsado or DerechoPulsado or CentralPulsado or Rueda
+                or LateralPulsado or RuedaHorizontal or MarcoIzquierdoPulsado or MarcoDerechoPulsado or PunteroPulsado:
                 Registrar();
                 break;
-            case RatonMovido:
+            case RatonMovido or MarcoMovido:
                 // Windows repite WM_MOUSEMOVE sin desplazamiento real; solo cuenta un movimiento verdadero.
                 var posicion = Cursor.Position;
                 if (posicion != ultimaPosicion) Registrar();
@@ -65,7 +79,7 @@ internal sealed class BloqueoDeSesion : Form
 {
     private const int IntentosAntesDeEspera = 5;
     private readonly Func<string, bool> verificar;
-    private readonly TextBox clave = new() { Width = 320, MaxLength = 256, UseSystemPasswordChar = true, Name = "claveDesbloqueo" };
+    private readonly TextBox clave = new() { Width = 290, MaxLength = 256, UseSystemPasswordChar = true, Name = "claveDesbloqueo" };
     private readonly Label estado = Estilo.Texto("", 10);
     private readonly Button desbloquear = Estilo.Boton("Desbloquear", Estilo.Principal);
     private int fallos;
@@ -91,21 +105,23 @@ internal sealed class BloqueoDeSesion : Form
             FlowDirection = FlowDirection.TopDown,
             WrapContents = false,
             BackColor = Estilo.Papel,
-            Padding = new Padding(32, 26, 32, 26)
+            Padding = new Padding(32, 28, 32, 26)
         };
+        Estilo.DibujarTarjeta(tarjeta, Estilo.Principal);
         var servicio = Estilo.Texto("Emergencia ginecológica", 10, true);
         servicio.ForeColor = Estilo.Principal;
         tarjeta.Controls.Add(servicio);
         tarjeta.Controls.Add(Estilo.Texto("Sesión bloqueada", 22, true));
-        var nota = Estilo.Texto($"Gineco se bloqueó por inactividad. Sesión de {medico.Nombre} ({medico.Exequatur}).", 10);
+        var nota = Estilo.Texto($"Sesión de {medico.Nombre} ({medico.Exequatur}). Lo que tenías abierto sigue ahí: escribe tu contraseña para continuar.", 10);
         nota.ForeColor = Estilo.Secundario;
         nota.MaximumSize = new Size(380, 0);
         nota.Margin = new Padding(0, 2, 0, 10);
         tarjeta.Controls.Add(nota);
-        Estilo.Campo(tarjeta, "Contraseña", clave);
+        Estilo.CampoClave(tarjeta, "Contraseña", clave);
+        Estilo.AvisoMayusculas(tarjeta, clave);
         estado.MaximumSize = new Size(380, 0);
         estado.AccessibleRole = AccessibleRole.Alert;
-        estado.ForeColor = SystemInformation.HighContrast ? Estilo.Tinta : Color.FromArgb(155, 47, 34);
+        estado.ForeColor = Estilo.Peligro;
         tarjeta.Controls.Add(estado);
         var acciones = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 8, 0, 0) };
         desbloquear.Click += (_, _) => Desbloquear();
@@ -147,10 +163,11 @@ internal sealed class BloqueoDeSesion : Form
         fallos++;
         clave.Clear();
         clave.Focus();
-        estado.Text = fallos >= IntentosAntesDeEspera
+        int restantes = IntentosAntesDeEspera - fallos;
+        estado.Text = restantes <= 0
             ? "Demasiados intentos. Usa Cerrar sesión y vuelve a entrar con tu cuenta."
-            : "Contraseña incorrecta.";
-        if (fallos >= IntentosAntesDeEspera) desbloquear.Enabled = false;
+            : $"Contraseña incorrecta. Te {(restantes == 1 ? "queda 1 intento" : $"quedan {restantes} intentos")}.";
+        if (restantes <= 0) desbloquear.Enabled = false;
     }
 
     private void Terminar(ResultadoBloqueo resultado)

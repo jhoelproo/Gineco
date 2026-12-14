@@ -14,6 +14,7 @@ internal sealed partial class Historias
     };
     private PeriodoBandeja Periodo => (PeriodoBandeja)periodoBandeja.SelectedIndex;
     private readonly Button buscarEnTodas = Estilo.Boton("Buscar en todas");
+    private readonly Button limpiarBusqueda = Estilo.Boton("×");
     private readonly ContextMenuStrip menuHistoria = new() { AccessibleName = "Acciones de la historia" };
 
     private void PrepararMenuHistoria()
@@ -105,13 +106,9 @@ internal sealed partial class Historias
             Anchor = AnchorStyles.Right | AnchorStyles.Top,
             Margin = new Padding(6, 7, 0, 6)
         };
-        if (configuracion is not null)
-        {
-            configuracion.Margin = new Padding(0, 4, 8, 0);
-            derecha.Controls.Add(configuracion);
-        }
+        if (configuracion is not null) derecha.Controls.Add(configuracion);
         if (actualizaciones is not null) PrepararActualizaciones(derecha, actualizaciones);
-        foreach (Control boton in derecha.Controls) boton.Margin = new Padding(0, 4, 8, 0);
+        foreach (Control boton in derecha.Controls) boton.Margin = new Padding(0, 14, 8, 0);
         derecha.Controls.Add(CrearBusqueda());
         barra.Controls.Add(derecha, 1, 0);
         return barra;
@@ -131,9 +128,20 @@ internal sealed partial class Historias
         rotulo.Margin = new Padding(0, 0, 0, 3);
         buscar.Name = "buscarPaciente";
         buscar.AccessibleName = "Buscar paciente por nombre, cédula o NSS";
-        buscar.Width = 245;
-        buscar.Margin = Padding.Empty;
-        busqueda.Controls.AddRange([rotulo, buscar]);
+        buscar.Width = 225;
+        buscar.Margin = new Padding(0, 3, 4, 0);
+        limpiarBusqueda.Name = "limpiarBusqueda";
+        limpiarBusqueda.AccessibleName = "Limpiar búsqueda";
+        limpiarBusqueda.MinimumSize = new Size(34, 30);
+        limpiarBusqueda.Padding = new Padding(6, 0, 6, 0);
+        limpiarBusqueda.Margin = new Padding(0, 1, 0, 0);
+        limpiarBusqueda.Visible = false;
+        limpiarBusqueda.Click += (_, _) => { buscar.Clear(); buscar.Focus(); };
+        ayudas.SetToolTip(limpiarBusqueda, "Limpiar búsqueda (Esc)");
+        buscar.TextChanged += (_, _) => limpiarBusqueda.Visible = buscar.Text.Length > 0;
+        var fila = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty, Padding = Padding.Empty };
+        fila.Controls.AddRange([buscar, limpiarBusqueda]);
+        busqueda.Controls.AddRange([rotulo, fila]);
         return busqueda;
     }
 
@@ -141,27 +149,34 @@ internal sealed partial class Historias
     {
         var barra = Estilo.Barra(DockStyle.Top);
         barra.AccessibleName = "Filtrar historias por estado";
-        barra.Padding = new Padding(16, 3, 16, 6);
-        AgregarFiltro(barra, EstadoConsulta.Pendiente, "Pendientes");
-        AgregarFiltro(barra, EstadoConsulta.EnAtencion, "En atención");
-        AgregarFiltro(barra, EstadoConsulta.Finalizada, "Finalizadas");
-        AgregarFiltro(barra, EstadoConsulta.Impresa, "Impresas");
-        AgregarFiltro(barra, null, "Todas");
-        periodoBandeja.Margin = new Padding(7, 6, 7, 0);
+        barra.Padding = new Padding(16, 4, 16, 8);
+        AgregarFiltro(barra, EstadoConsulta.Pendiente, "Pendientes", "Pacientes derivadas o pendientes de abrir");
+        AgregarFiltro(barra, EstadoConsulta.EnAtencion, "En atención", "Historias abiertas o guardadas como borrador");
+        AgregarFiltro(barra, EstadoConsulta.Finalizada, "Finalizadas", "Historias cerradas listas para imprimir");
+        AgregarFiltro(barra, EstadoConsulta.Impresa, "Impresas", "Historias enviadas a la cola de impresión");
+        AgregarFiltro(barra, null, "Todas", "Mostrar todas las atenciones del período elegido");
+        periodoBandeja.Margin = new Padding(8, 8, 6, 3);
         periodoBandeja.Items.AddRange(["Todas las fechas", "Hoy", "Este turno"]);
         periodoBandeja.SelectedIndex = (int)PeriodoBandeja.TodasLasFechas;
+        ayudas.SetToolTip(periodoBandeja, "Filtrar por fecha del hospital o por el turno actual (8:00 a. m. – 8:00 p. m.)");
         periodoBandeja.SelectedIndexChanged += (_, _) =>
         {
             ActualizarContadores();
             Filtrar();
         };
         barra.Controls.Add(periodoBandeja);
+        ayudas.SetToolTip(buscarEnTodas, "Mostrar coincidencias en todos los estados");
         buscarEnTodas.Click += (_, _) => filtros.Single(filtro => filtro.Estado is null).Boton.Checked = true;
         barra.Controls.Add(buscarEnTodas);
+        barra.Paint += (_, evento) =>
+        {
+            using var linea = new Pen(Estilo.Linea);
+            evento.Graphics.DrawLine(linea, 0, barra.Height - 1, barra.Width, barra.Height - 1);
+        };
         return barra;
     }
 
-    private void AgregarFiltro(Control barra, EstadoConsulta? estado, string nombre)
+    private void AgregarFiltro(Control barra, EstadoConsulta? estado, string nombre, string descripcion)
     {
         var boton = new RadioButton
         {
@@ -169,11 +184,13 @@ internal sealed partial class Historias
             Appearance = Appearance.Button,
             AutoSize = true,
             MinimumSize = new Size(0, 38),
-            Padding = new Padding(9, 0, 9, 0),
+            Padding = new Padding(8, 0, 8, 0),
+            Margin = new Padding(0, 3, 5, 3),
             FlatStyle = FlatStyle.Flat,
             UseVisualStyleBackColor = false,
             Checked = estadoSeleccionado == estado
         };
+        ayudas.SetToolTip(boton, descripcion);
         PintarFiltro(boton);
         boton.CheckedChanged += (_, _) =>
         {

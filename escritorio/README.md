@@ -45,7 +45,9 @@ La última respuesta explícita de alergias de la afiliada aparece con la fecha 
 
 ## Seguridad del puesto y respaldos
 
-Tras 10 minutos sin usar el teclado ni el ratón, Gineco cubre la pantalla y pide la contraseña del médico que tiene la sesión abierta. El desbloqueo funciona sin Internet. Después de cinco intentos fallidos solo queda **Cerrar sesión**, que guarda el borrador abierto y vuelve a la pantalla de acceso.
+Tras 15 minutos sin ninguna interacción con Gineco, la aplicación cubre la pantalla y pide la contraseña del médico que tiene la sesión abierta. El desbloqueo funciona sin Internet. Después de cinco intentos fallidos solo queda **Cerrar sesión**, que guarda el borrador abierto y vuelve a la pantalla de acceso.
+
+Si hay varias ventanas de Gineco abiertas en el mismo equipo, usar cualquiera de ellas cuenta como actividad para todas. Las actualizaciones no se instalan mientras haya otra ventana de Gineco abierta, porque el instalador las cierra todas.
 
 Al abrirse, Gineco cifra la carpeta `%LOCALAPPDATA%\Gineco` con el cifrado de archivos de Windows (EFS), ligado a la cuenta de Windows del consultorio. La subcarpeta `Respaldos` queda fuera porque sus archivos ya van cifrados con su propia contraseña. Windows Home y algunas unidades no admiten EFS. En ese caso, la bandeja avisa al administrador para que active BitLocker en el disco. Si se restablece la contraseña de esa cuenta de Windows desde otra cuenta administradora, la carpeta cifrada deja de poder leerse. Por eso el respaldo automático es imprescindible.
 

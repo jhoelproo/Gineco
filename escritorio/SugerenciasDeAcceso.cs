@@ -29,6 +29,11 @@ internal sealed class SugerenciasDeAcceso : IDisposable
         AccessibleName = "Sugerencias de usuarios de Gineco",
         Width = 320,
         IntegralHeight = false,
+        BorderStyle = BorderStyle.FixedSingle,
+        BackColor = Estilo.Resalte,
+        ForeColor = Estilo.Tinta,
+        DrawMode = DrawMode.OwnerDrawFixed,
+        ItemHeight = 32,
         Visible = false,
         Margin = new Padding(0, 0, 0, 8)
     };
@@ -46,6 +51,8 @@ internal sealed class SugerenciasDeAcceso : IDisposable
             evento.IsInputKey = evento.KeyCode is Keys.Down or Keys.Escape;
         clave.Enter += (_, _) => Limpiar();
         Lista.KeyDown += TeclaDeLista;
+        Lista.DrawItem += DibujarSugerencia;
+        Estilo.HabilitarDobleBufer(Lista);
         Lista.PreviewKeyDown += (_, evento) =>
             evento.IsInputKey = evento.KeyCode is Keys.Enter or Keys.Escape;
         Lista.MouseDown += (_, evento) =>
@@ -96,10 +103,23 @@ internal sealed class SugerenciasDeAcceso : IDisposable
         string? seleccion = (Lista.SelectedItem as SugerenciaCuenta)?.Usuario;
         Lista.Items.Clear();
         Lista.Items.AddRange(opciones);
-        Lista.Height = Math.Min(4, opciones.Length) * Lista.ItemHeight + 6;
+        Lista.Height = Math.Min(4, opciones.Length) * Lista.ItemHeight + 4;
         Lista.Visible = opciones.Length > 0;
         if (seleccion is not null)
             Lista.SelectedIndex = Array.FindIndex(opciones, opcion => opcion.Usuario == seleccion);
+    }
+
+    private void DibujarSugerencia(object? remitente, DrawItemEventArgs evento)
+    {
+        if (evento.Index < 0 || evento.Index >= Lista.Items.Count) return;
+        bool seleccionada = evento.State.HasFlag(DrawItemState.Selected);
+        using var fondo = new SolidBrush(seleccionada ? Estilo.Principal : Estilo.Resalte);
+        evento.Graphics.FillRectangle(fondo, evento.Bounds);
+        var area = new Rectangle(evento.Bounds.X + 10, evento.Bounds.Y, evento.Bounds.Width - 16, evento.Bounds.Height);
+        TextRenderer.DrawText(evento.Graphics, Lista.GetItemText(Lista.Items[evento.Index]),
+            seleccionada ? Estilo.LetraFuerte : Lista.Font, area, seleccionada ? Estilo.EnPrincipal : Estilo.Tinta,
+            TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        evento.DrawFocusRectangle();
     }
 
     private void TeclaDeUsuario(object? remitente, KeyEventArgs evento)

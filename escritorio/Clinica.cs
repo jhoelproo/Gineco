@@ -80,11 +80,27 @@ internal static class Clinica
         return null;
     }
 
+    internal static string DigitosIdentificador(string numero) => Regex.Replace(numero, @"[\s().-]", "");
+
     internal static string NormalizarIdentificador(string numero, string etiqueta, int longitud)
     {
-        string limpio = Regex.Replace(numero, @"[\s().-]", "");
+        string limpio = DigitosIdentificador(numero);
         if (limpio.Length > 0 && (limpio.Length != longitud || limpio.Any(c => !char.IsAsciiDigit(c))))
             throw new ArgumentException($"{etiqueta} debe tener {longitud} dígitos.");
         return limpio;
+    }
+
+    internal static bool CedulaDominicanaValida(string numero)
+    {
+        string limpio = DigitosIdentificador(numero);
+        if (limpio.Length != 11 || limpio.Any(c => !char.IsAsciiDigit(c)) || limpio.All(c => c == '0'))
+            return false;
+        int suma = 0;
+        for (int i = 0; i < 10; i++)
+        {
+            int producto = (limpio[i] - '0') * (i % 2 == 0 ? 1 : 2);
+            suma += producto >= 10 ? producto - 9 : producto;
+        }
+        return limpio[10] - '0' == (10 - suma % 10) % 10;
     }
 }

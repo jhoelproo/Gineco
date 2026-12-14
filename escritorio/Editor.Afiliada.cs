@@ -18,10 +18,10 @@ internal sealed partial class Editor
         valoresIniciales["detalle_alergias"] = guardadas.Detalle;
         var alergias = AgregarSeleccion(pagina, "alergias", "Alergias", OpcionesClinicas.Atenciones);
         alergias.FlowDirection = FlowDirection.LeftToRight;
-        var panel = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
+        var panel = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = Padding.Empty };
         pagina.Controls.Add(panel);
         AgregarCampo(panel, "detalle_alergias");
-        AdaptarAncho(pagina, campos["detalle_alergias"]);
+        AdaptarAncho(pagina, panel);
         panel.Visible = alergias.Valor == "Sí";
         alergias.Editada += (_, _) => panel.Visible = alergias.Valor == "Sí";
         alergiasPrevias = Estilo.Texto(referenciaAlergia, 10);
@@ -40,14 +40,30 @@ internal sealed partial class Editor
 
     private void CrearAccionesAfiliada(FlowLayoutPanel pagina)
     {
-        var barra = new FlowLayoutPanel { AutoSize = true, WrapContents = true, MaximumSize = new Size(430, 0) };
+        var tarjeta = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            BackColor = Estilo.Superficie,
+            Padding = new Padding(12, 8, 12, 8),
+            Margin = new Padding(0, 2, 0, 8)
+        };
+        Estilo.DibujarTarjeta(tarjeta);
+        var rotulo = Estilo.Texto("Afiliación e historial clínico", 9, true);
+        rotulo.ForeColor = Estilo.Principal;
+        rotulo.Margin = new Padding(0, 0, 0, 4);
+        var barra = new FlowLayoutPanel { AutoSize = true, WrapContents = true, MaximumSize = new Size(430, 0), Margin = Padding.Empty };
         var buscar = Estilo.Boton("Buscar afiliada");
         buscar.Click += (_, _) => ConsultarAfiliada(vistaPrevia: false);
+        ayudas.SetToolTip(buscar, "Autocompletar datos identificativos a partir de la cédula o el NSS");
         var anteriores = Estilo.Boton("Historias anteriores");
         anteriores.Click += (_, _) => ConsultarAfiliada(vistaPrevia: true);
+        ayudas.SetToolTip(anteriores, "Consultar visitas anteriores y compararlas con la atención actual");
         barra.Controls.Add(buscar);
         barra.Controls.Add(anteriores);
-        pagina.Controls.Add(barra);
+        tarjeta.Controls.AddRange([rotulo, barra]);
+        pagina.Controls.Add(tarjeta);
 
         foreach (var clave in new[] { "cedula", "nss" })
         {

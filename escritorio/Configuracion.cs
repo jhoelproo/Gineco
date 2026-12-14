@@ -27,7 +27,7 @@ internal sealed class Configuracion : Form
         var pestanas = new TabControl
         {
             Dock = DockStyle.Fill,
-            Padding = new Point(14, 7),
+            Padding = new Point(14, 8),
             DrawMode = TabDrawMode.OwnerDrawFixed,
             AccessibleName = "Secciones de configuración"
         };
@@ -47,22 +47,47 @@ internal sealed class Configuracion : Form
         estado.ForeColor = Estilo.Guardar;
         estado.Visible = false;
         Controls.Add(estado);
-        var barra = Estilo.Barra(DockStyle.Bottom);
+        var barra = new TableLayoutPanel
+        {
+            Dock = DockStyle.Bottom,
+            AutoSize = true,
+            ColumnCount = 2,
+            RowCount = 1,
+            BackColor = Estilo.Papel,
+            Padding = new Padding(16, 8, 16, 8)
+        };
+        barra.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        barra.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        barra.Paint += (_, evento) =>
+        {
+            using var linea = new Pen(Estilo.Linea);
+            evento.Graphics.DrawLine(linea, 0, 0, barra.Width, 0);
+        };
+        var izquierda = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = Padding.Empty };
         var respaldos = Estilo.Boton("Copias de seguridad");
         respaldos.Click += (_, _) =>
         {
             using var ventana = new VentanaRespaldos(archivo, usuario);
             if (ventana.ShowDialog(this) == DialogResult.OK) DialogResult = DialogResult.Retry;
         };
-        barra.Controls.Add(respaldos);
+        izquierda.Controls.Add(respaldos);
         if (administrarUsuarios is not null)
         {
             var usuarios = Estilo.Boton("Control de usuarios");
             usuarios.Click += (_, _) => administrarUsuarios(this);
-            barra.Controls.Add(usuarios);
+            izquierda.Controls.Add(usuarios);
         }
+        var diagnostico = Estilo.Boton("Exportar diagnóstico");
+        diagnostico.Click += (_, _) => ExportarDiagnostico();
+        izquierda.Controls.Add(diagnostico);
+        var cerrar = Estilo.Boton("Cerrar");
+        cerrar.Margin = new Padding(0, 3, 0, 3);
+        cerrar.DialogResult = DialogResult.Cancel;
+        barra.Controls.Add(izquierda, 0, 0);
+        barra.Controls.Add(cerrar, 1, 0);
         Controls.Add(barra);
         Controls.Add(Estilo.Encabezado(Text, "Administra los perfiles clínicos y las sugerencias que verán los médicos."));
+        CancelButton = cerrar;
         perfil.SelectedIndexChanged += (_, _) => CargarPerfil();
         perfil.DataSource = archivo.LeerPerfiles();
         FormClosing += ConfirmarSalida;
@@ -104,6 +129,10 @@ internal sealed class Configuracion : Form
         campos.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
         campos.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
         campos.CellValueChanged += (_, _) => { if (!cargando) modificado = true; };
+        campos.CellDoubleClick += (_, evento) =>
+        {
+            if (evento.RowIndex >= 0) EditarTexto(campos.Rows[evento.RowIndex]);
+        };
 
         var aprendizaje = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0, 10, 0, 0) };
         propuestas.ReadOnly = true;
@@ -113,6 +142,10 @@ internal sealed class Configuracion : Form
         propuestas.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Campo", DataPropertyName = nameof(Propuesta.Etiqueta), FillWeight = 20 });
         propuestas.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Texto escrito por médicos", DataPropertyName = nameof(Propuesta.Texto), FillWeight = 65 });
         propuestas.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Historias", DataPropertyName = nameof(Propuesta.Historias), FillWeight = 15 });
+        propuestas.CellDoubleClick += (_, evento) =>
+        {
+            if (evento.RowIndex >= 0) UsarPropuesta();
+        };
         var acciones = Estilo.Barra(DockStyle.Top);
         var titulo = Estilo.Texto("Propuestas de los médicos", 12, true);
         titulo.Margin = new Padding(0, 12, 16, 0);
@@ -139,12 +172,31 @@ internal sealed class Configuracion : Form
     {
         var pagina = new TabPage("Corrección ortográfica") { Padding = new Padding(10), BackColor = Estilo.Fondo };
         var contenido = Estilo.Columna();
+        contenido.BackColor = Estilo.Fondo;
+        var tarjeta = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            BackColor = Estilo.Papel,
+            Padding = new Padding(20, 18, 20, 18)
+        };
+        Estilo.DibujarTarjeta(tarjeta, Estilo.Guardar);
+        tarjeta.MinimumSize = new Size(720, 0);
+        tarjeta.Controls.Add(Estilo.Insignia("ACTIVA ANTES DE EXPORTAR E IMPRIMIR", Estilo.FondoExito, Estilo.Exito));
         var titulo = Estilo.Texto("Corrección automática activa", 17, true);
         titulo.ForeColor = Estilo.Guardar;
-        contenido.Controls.Add(titulo);
-        var nota = Estilo.Texto("Antes de imprimir o exportar, la revisión muestra las palabras que se corregirán en el documento.");
-        nota.MaximumSize = new Size(560, 0);
-        contenido.Controls.Add(nota);
+        titulo.Margin = new Padding(0, 6, 0, 4);
+        tarjeta.Controls.Add(titulo);
+        var nota = Estilo.Texto("Antes de imprimir o exportar, la revisión muestra las palabras que se corregirán en el documento.", 11);
+        nota.MaximumSize = new Size(680, 0);
+        nota.Margin = new Padding(0, 0, 0, 10);
+        tarjeta.Controls.Add(nota);
+        var detalles = Estilo.Texto("• Diccionario español dominicano (es_DO) con glosario clínico de ginecología y obstetricia.\n• Las historias editadas conservan el texto original del médico; las correcciones se revisan en pantalla antes de generar el PDF.", 10);
+        detalles.ForeColor = Estilo.Secundario;
+        detalles.MaximumSize = new Size(680, 0);
+        tarjeta.Controls.Add(detalles);
+        contenido.Controls.Add(tarjeta);
         pagina.Controls.Add(contenido);
         return pagina;
     }
@@ -153,7 +205,7 @@ internal sealed class Configuracion : Form
     {
         if (perfil.SelectedItem is not PerfilClinico elegido || elegido.Id == activo.Id) return;
         if (modificado && MessageBox.Show(this, "Hay cambios sin guardar. ¿Deseas descartarlos al cambiar de perfil?",
-            Text, MessageBoxButtons.YesNo) != DialogResult.Yes)
+            Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
         {
             perfil.SelectedIndex = ((List<PerfilClinico>)perfil.DataSource!).FindIndex(opcion => opcion.Id == activo.Id);
             return;
@@ -218,11 +270,37 @@ internal sealed class Configuracion : Form
         }
     }
 
+    private void ExportarDiagnostico()
+    {
+        using var dialogo = new SaveFileDialog
+        {
+            Filter = "Registro de diagnóstico (*.log)|*.log",
+            FileName = $"Diagnostico-Gineco-{Clinica.HoraHospital():yyyy-MM-dd}.log"
+        };
+        if (dialogo.ShowDialog(this) != DialogResult.OK) return;
+        var (mensaje, icono) = ExportarDiagnosticoEnRuta(RegistroDiagnostico.CarpetaPorDefecto, dialogo.FileName);
+        MessageBox.Show(this, mensaje, Text, MessageBoxButtons.OK, icono);
+    }
+
+    internal static (string Mensaje, MessageBoxIcon Icono) ExportarDiagnosticoEnRuta(string carpetaOrigen, string destino)
+    {
+        try
+        {
+            bool exportado = RegistroDiagnostico.Exportar(carpetaOrigen, destino);
+            return (exportado ? "Registro de diagnóstico exportado sin datos de pacientes."
+                : "Todavía no hay incidentes registrados en este equipo.", MessageBoxIcon.Information);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return ("No se pudo guardar el registro en la carpeta elegida.", MessageBoxIcon.Warning);
+        }
+    }
+
     private void ConfirmarSalida(object? remitente, FormClosingEventArgs evento)
     {
         campos.EndEdit();
         if (modificado && MessageBox.Show(this, "Hay cambios sin guardar. ¿Cerrar y descartar los cambios?",
-            Text, MessageBoxButtons.YesNo) != DialogResult.Yes) evento.Cancel = true;
+            Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) evento.Cancel = true;
     }
 }
 
@@ -288,7 +366,10 @@ internal sealed class RevisionExportacion : Form
         FullRowSelect = true,
         HideSelection = false,
         ShowLines = false,
-        ItemHeight = 24
+        BorderStyle = BorderStyle.FixedSingle,
+        BackColor = Estilo.Papel,
+        ForeColor = Estilo.Tinta,
+        ItemHeight = 28
     };
     internal string? CampoParaRevisar { get; private set; }
 
@@ -297,25 +378,67 @@ internal sealed class RevisionExportacion : Form
         Estilo.Ventana(this);
         Text = imprimir ? "Confirmar impresión" : "Revisar antes de exportar";
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(720, 480);
+        ClientSize = new Size(740, 500);
         MinimumSize = new Size(560, 350);
         CargarAvisos(preparada);
-        if (detalle.Nodes.Count == 1) detalle.Nodes[0].Expand();
-        var barra = Estilo.Barra(DockStyle.Bottom);
+        detalle.ExpandAll();
+        if (detalle.Nodes.Count > 0) detalle.Nodes[0].EnsureVisible();
+        var barra = new TableLayoutPanel
+        {
+            Dock = DockStyle.Bottom,
+            AutoSize = true,
+            ColumnCount = 2,
+            RowCount = 1,
+            BackColor = Estilo.Papel,
+            Padding = new Padding(16, 8, 16, 8)
+        };
+        barra.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        barra.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        barra.Paint += (_, evento) =>
+        {
+            using var linea = new Pen(Estilo.Linea);
+            evento.Graphics.DrawLine(linea, 0, 0, barra.Width, 0);
+        };
+        var cancelar = Estilo.Boton("Cancelar");
+        cancelar.DialogResult = DialogResult.Cancel;
+        var acciones = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Anchor = AnchorStyles.Right, Margin = Padding.Empty };
         var revisar = Estilo.Boton("Revisar historia");
-        revisar.Click += (_, _) => RevisarSeleccion();
+        revisar.Click += (_, _) => RevisarSeleccion(detalle.SelectedNode?.Tag as string);
         detalle.AfterSelect += (_, evento) => revisar.Text = evento.Node?.Tag is string ? "Ir al campo" : "Revisar historia";
+        detalle.NodeMouseDoubleClick += (_, evento) => { if (evento.Node?.Tag is string campo) RevisarSeleccion(campo); };
         var continuar = Estilo.Boton(imprimir ? "Confirmar e imprimir" : "Continuar y exportar", Estilo.Principal);
+        continuar.Margin = new Padding(0, 3, 0, 3);
         continuar.DialogResult = DialogResult.OK;
-        barra.Controls.Add(revisar);
-        barra.Controls.Add(continuar);
-        var marco = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16, 12, 16, 0) };
+        acciones.Controls.AddRange([revisar, continuar]);
+        barra.Controls.Add(cancelar, 0, 0);
+        barra.Controls.Add(acciones, 1, 0);
+        var marco = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16, 8, 16, 10) };
         marco.Controls.Add(detalle);
         Controls.Add(marco);
+        Controls.Add(CrearResumen(preparada));
         Controls.Add(barra);
-        Controls.Add(Estilo.Encabezado(Text, "Selecciona un aviso para ir al campo correspondiente."));
-        CancelButton = revisar;
-        Shown += (_, _) => revisar.Focus();
+        Controls.Add(Estilo.Encabezado(Text, "Selecciona o haz doble clic en un campo para abrirlo directamente en el editor."));
+        AcceptButton = continuar;
+        CancelButton = cancelar;
+        Shown += (_, _) => continuar.Focus();
+    }
+
+    private static Control CrearResumen(ExportacionPreparada preparada)
+    {
+        var barra = Estilo.Barra(DockStyle.Top);
+        barra.Name = "resumenRevision";
+        barra.BackColor = Estilo.Superficie;
+        barra.Padding = new Padding(16, 8, 16, 8);
+        if (preparada.Revisiones.Count == 0 && preparada.Correcciones.Count == 0)
+        {
+            barra.Controls.Add(Estilo.Insignia("Lista para imprimir sin observaciones", Estilo.FondoExito, Estilo.Exito));
+            return barra;
+        }
+        if (preparada.Revisiones.Count > 0)
+            barra.Controls.Add(Estilo.Insignia($"{preparada.Revisiones.Count} secciones con avisos", Estilo.FondoAtencion, Estilo.Atencion));
+        if (preparada.Correcciones.Count > 0)
+            barra.Controls.Add(Estilo.Insignia($"{preparada.Correcciones.Count} correcciones ortográficas", Estilo.FondoInsignia, Estilo.Principal));
+        return barra;
     }
 
     private void CargarAvisos(ExportacionPreparada preparada)
@@ -324,20 +447,26 @@ internal sealed class RevisionExportacion : Form
         if (preparada.Correcciones.Count > 0)
         {
             var correcciones = detalle.Nodes.Add("Palabras corregidas en el PDF");
+            correcciones.ForeColor = Estilo.Principal;
             foreach (string palabra in preparada.Correcciones) correcciones.Nodes.Add(palabra);
         }
-        if (detalle.Nodes.Count == 0) detalle.Nodes.Add("La historia está lista para enviar a la impresora.");
+        if (detalle.Nodes.Count == 0)
+        {
+            var listo = detalle.Nodes.Add("La historia está lista para enviar a la impresora.");
+            listo.ForeColor = Estilo.Exito;
+        }
     }
 
     private void AgregarAviso(AvisoRevision aviso)
     {
         var titulo = detalle.Nodes.Add(aviso.Estado.Length == 0 ? aviso.Seccion : $"{aviso.Seccion} · {aviso.Estado}");
+        titulo.ForeColor = Estilo.Atencion;
         foreach (var campo in aviso.Campos) titulo.Nodes.Add(new TreeNode(campo.Value) { Tag = campo.Key });
     }
 
-    private void RevisarSeleccion()
+    private void RevisarSeleccion(string? campo)
     {
-        CampoParaRevisar = detalle.SelectedNode?.Tag as string;
+        CampoParaRevisar = campo;
         DialogResult = DialogResult.Retry;
     }
 }

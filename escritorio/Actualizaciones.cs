@@ -9,6 +9,7 @@ internal interface IActualizaciones
 {
     string Version { get; }
     bool Instalada { get; }
+    bool HayOtrasVentanas { get; }
     string? Disponible { get; }
     Task Buscar();
     Task Descargar(Action<int> progreso, CancellationToken cancelacion);
@@ -25,6 +26,7 @@ internal sealed class Actualizaciones(Func<UpdateManager> crearGestor) : IActual
     public string Version => typeof(Actualizaciones).Assembly
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
     public bool Instalada => crearGestor().IsInstalled;
+    public bool HayOtrasVentanas => VentanasSimultaneas.HayOtras();
     public string? Disponible => disponible?.Datos.TargetFullRelease.Version.ToString();
 
     public async Task Buscar()

@@ -7,7 +7,10 @@ internal sealed class VistaHistorias : Form
         Dock = DockStyle.Fill,
         AccessibleName = "Historias anteriores",
         BorderStyle = BorderStyle.None,
+        BackColor = Estilo.Fondo,
         IntegralHeight = false,
+        DrawMode = DrawMode.OwnerDrawFixed,
+        ItemHeight = 38,
         Font = Estilo.LetraFuerte
     };
     private readonly TextBox detalle = new()
@@ -64,11 +67,32 @@ internal sealed class VistaHistorias : Form
             if (evento.ListItem is Atencion historia)
                 evento.Value = $"{Clinica.FechaPresentada(historia.Fecha)} · {(historia.Finalizada ? "Finalizada" : "Borrador")}";
         };
+        Estilo.HabilitarDobleBufer(lista);
         lista.FormattingEnabled = true;
+        lista.DrawItem += DibujarHistoria;
         lista.SelectedIndexChanged += (_, _) => ActualizarDetalle();
         lista.Items.AddRange(historias.ToArray());
         if (lista.Items.Count > 0) lista.SelectedIndex = 0;
         else detalle.Text = "Todavía no hay historias anteriores de esta paciente.";
+    }
+
+    private void DibujarHistoria(object? remitente, DrawItemEventArgs evento)
+    {
+        if (evento.Index < 0 || evento.Index >= lista.Items.Count) return;
+        bool seleccionada = evento.State.HasFlag(DrawItemState.Selected);
+        bool contrasteAlto = seleccionada && SystemInformation.HighContrast;
+        using var fondo = new SolidBrush(contrasteAlto ? Estilo.Principal : seleccionada ? Estilo.Resalte : Estilo.Fondo);
+        evento.Graphics.FillRectangle(fondo, evento.Bounds);
+        if (seleccionada)
+        {
+            using var indicador = new SolidBrush(Estilo.Principal);
+            evento.Graphics.FillRectangle(indicador, evento.Bounds.X, evento.Bounds.Y, 3, evento.Bounds.Height);
+        }
+        var area = new Rectangle(evento.Bounds.X + 12, evento.Bounds.Y, evento.Bounds.Width - 18, evento.Bounds.Height);
+        TextRenderer.DrawText(evento.Graphics, lista.GetItemText(lista.Items[evento.Index]),
+            seleccionada ? Estilo.LetraFuerte : Font, area, contrasteAlto ? Estilo.EnPrincipal : Estilo.Tinta,
+            TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        evento.DrawFocusRectangle();
     }
 
     private void ActualizarDetalle()
@@ -100,10 +124,25 @@ internal sealed class VistaHistorias : Form
         {
             Text = "Comparar atenciones",
             StartPosition = FormStartPosition.CenterParent,
-            ClientSize = new Size(950, 590),
-            MinimumSize = new Size(670, 420)
+            ClientSize = new Size(980, 670),
+            MinimumSize = new Size(670, 460)
         };
         Estilo.Ventana(ventana);
+        var resumen = new Panel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            BackColor = Estilo.Resalte,
+            Padding = new Padding(22, 8, 22, 8)
+        };
+        var cambios = CamposCambiados(anterior, actual);
+        var textoResumen = Estilo.Texto(FormatearResumenDiferencias(cambios), 10, true);
+        textoResumen.ForeColor = SystemInformation.HighContrast ? Estilo.Tinta : Estilo.Principal;
+        void AjustarResumen() => textoResumen.MaximumSize = new Size(Math.Max(240, ventana.ClientSize.Width - resumen.Padding.Horizontal - 4), 0);
+        AjustarResumen();
+        ventana.SizeChanged += (_, _) => AjustarResumen();
+        resumen.Controls.Add(textoResumen);
+        var tablaDiferencias = CrearTablaDiferencias(cambios);
         var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2, Padding = new Padding(16) };
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
@@ -116,11 +155,56 @@ internal sealed class VistaHistorias : Form
         volver.DialogResult = DialogResult.Cancel;
         pie.Controls.Add(volver);
         ventana.Controls.Add(panel);
+        ventana.Controls.Add(tablaDiferencias);
+        ventana.Controls.Add(resumen);
         ventana.Controls.Add(pie);
         ventana.Controls.Add(Estilo.Encabezado("Comparar atenciones", actual.Nombre));
         ventana.CancelButton = volver;
         ventana.ActiveControl = volver;
         return ventana;
+    }
+
+    private static (string Campo, string Anterior, string Actual)[] CamposCambiados(Atencion anterior, Atencion actual) =>
+        Clinica.Secciones.Values.SelectMany(seccion => seccion)
+            .Select(campo => (campo.Value, Anterior: anterior.Valor(campo.Key).Trim(), Actual: actual.Valor(campo.Key).Trim()))
+            .Where(dato => !string.Equals(dato.Anterior, dato.Actual, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
+    private static string FormatearResumenDiferencias((string Campo, string Anterior, string Actual)[] cambiados)
+    {
+        if (cambiados.Length == 0) return "Sin diferencias clínicas registradas entre ambas atenciones.";
+        string muestra = cambiados.Length <= 5 ? string.Join(", ", cambiados.Select(c => c.Campo))
+            : $"{string.Join(", ", cambiados.Take(5).Select(c => c.Campo))} (+{cambiados.Length - 5} más)";
+        return $"Campos con cambios ({cambiados.Length}): {muestra}";
+    }
+
+    private static Panel CrearTablaDiferencias((string Campo, string Anterior, string Actual)[] cambios)
+    {
+        var contenedor = new Panel
+        {
+            Dock = DockStyle.Top,
+            Height = cambios.Length == 0 ? 0 : Math.Min(190, 44 + cambios.Length * 36),
+            Visible = cambios.Length > 0,
+            Padding = new Padding(22, 8, 22, 4),
+            BackColor = Estilo.Fondo
+        };
+        var tabla = Estilo.Tabla("Diferencias clínicas entre atenciones");
+        Estilo.PresentarTabla(tabla);
+        tabla.Name = "diferenciasComparacion";
+        tabla.ReadOnly = true;
+        tabla.RowTemplate.Height = 34;
+        tabla.ColumnHeadersHeight = 36;
+        tabla.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+        tabla.DefaultCellStyle.SelectionBackColor = Estilo.Resalte;
+        tabla.DefaultCellStyle.SelectionForeColor = Estilo.Tinta;
+        tabla.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
+        tabla.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Campo con cambio", FillWeight = 26 });
+        tabla.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Atención anterior", FillWeight = 37 });
+        tabla.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Atención actual", FillWeight = 37 });
+        foreach (var (campo, previo, ahora) in cambios)
+            tabla.Rows.Add(campo, previo.Length == 0 ? "—" : previo, ahora.Length == 0 ? "—" : ahora);
+        contenedor.Controls.Add(tabla);
+        return contenedor;
     }
 
     private static void AgregarComparacion(TableLayoutPanel panel, int columna, string titulo, Atencion historia)

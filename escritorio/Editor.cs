@@ -43,6 +43,9 @@ internal sealed partial class Editor : Form
     private readonly Label aviso = Estilo.Texto("", 10);
     private readonly Label estadoPerfil = Estilo.Texto("", 10);
     private readonly Label estadoReserva = Estilo.Texto("", 10);
+    private readonly Label progresoHistoria = Estilo.Texto("", 9, true);
+    private readonly Panel barraProgresoVisual = new() { Height = 6, Width = 140, Margin = new Padding(10, 9, 0, 0) };
+    private int porcentajeProgreso;
     private readonly ComboBox navegacionCompacta = new()
     {
         Name = "seccionesVentanaReducida",
@@ -54,6 +57,11 @@ internal sealed partial class Editor : Form
     private readonly TextBox motivo = new() { Width = 235 };
     private readonly Button retroceder = Estilo.Boton("Anterior");
     private readonly Button avanzar = Estilo.Boton("Siguiente");
+    internal const int AnchoMinimoNavegacionLateral = 860;
+    private const int MargenAlturaNavegacion = 30;
+    private FlowLayoutPanel? barraNavegacionPie;
+    private FlowLayoutPanel? barraAccionesPie;
+    private TableLayoutPanel? barraPie;
 
     internal long HistoriaGuardada { get; private set; }
     internal bool SolicitaImpresion { get; private set; }
@@ -74,6 +82,8 @@ internal sealed partial class Editor : Form
         if (perfilAplicado is not null)
             perfil.SelectedItem = perfil.Items.Cast<PerfilClinico>().FirstOrDefault(opcion => opcion.Id == perfilAplicado.Id);
         (laboratorios, sonografias) = CrearEntradasDeEstudios(valoresIniciales);
+        laboratorios.Editada += (_, _) => { aviso.Visible = false; RefrescarAvance(); };
+        sonografias.Editada += (_, _) => { aviso.Visible = false; RefrescarAvance(); };
         Estilo.Ventana(this);
         Text = "Historia clínica";
         StartPosition = FormStartPosition.CenterParent;
@@ -94,6 +104,7 @@ internal sealed partial class Editor : Form
         Controls.Add(CrearCabecera());
         campos["nombre"].TextChanged += (_, _) => ActualizarPaciente();
         ActualizarPaciente();
+        RefrescarAvance();
         navegacion.SelectedIndex = 0;
         cuerpo.SizeChanged += (_, _) => AjustarNavegacion(cuerpo, lateral);
         AjustarNavegacion(cuerpo, lateral);
@@ -112,29 +123,48 @@ internal sealed partial class Editor : Form
             AutoSize = true,
             FlowDirection = FlowDirection.TopDown,
             WrapContents = false,
-            Padding = new Padding(20, 12, 20, 13)
+            Padding = new Padding(20, 8, 20, 8)
         };
         string estado = anterior is null ? "Nueva historia" : anterior.Finalizada ? "Historia finalizada" : "Borrador";
-        var contexto = Estilo.Texto(estado, 10, true);
-        contexto.ForeColor = Estilo.Secundario;
+        var (fondoEstado, tintaEstado) = anterior is null
+            ? (Estilo.FondoInsignia, Estilo.Principal)
+            : anterior.Finalizada ? (Estilo.FondoExito, Estilo.Exito) : (Estilo.FondoAtencion, Estilo.Atencion);
+        var filaEstado = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
+        filaEstado.Controls.Add(Estilo.Insignia(estado.ToUpperInvariant(), fondoEstado, tintaEstado));
+        progresoHistoria.Name = "progresoHistoria";
+        progresoHistoria.ForeColor = Estilo.Secundario;
+        progresoHistoria.Margin = new Padding(6, 5, 0, 0);
+        filaEstado.Controls.Add(progresoHistoria);
+        ConfigurarBarraProgreso();
+        filaEstado.Controls.Add(barraProgresoVisual);
         paciente.AutoSize = false;
-        paciente.Height = 42;
+        paciente.Height = 36;
         paciente.AutoEllipsis = true;
         paciente.AccessibleName = "Nombre de la paciente";
         panel.SizeChanged += (_, _) => paciente.Width = Math.Max(100, panel.ClientSize.Width - panel.Padding.Horizontal - 10);
-        panel.Controls.Add(contexto);
+        panel.Controls.Add(filaEstado);
         panel.Controls.Add(paciente);
-        var opciones = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
-        var etiquetaPerfil = Estilo.Texto("Perfil clínico", 11, true);
-        etiquetaPerfil.Margin = new Padding(3, 13, 10, 0);
-        perfil.Margin = new Padding(0, 9, 10, 0);
+        var opciones = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            WrapContents = false,
+            BackColor = Estilo.Superficie,
+            Padding = new Padding(10, 4, 12, 4),
+            Margin = new Padding(0, 2, 0, 0)
+        };
+        Estilo.DibujarTarjeta(opciones);
+        var etiquetaPerfil = Estilo.Texto("Perfil clínico", 10, true);
+        etiquetaPerfil.Margin = new Padding(2, 10, 10, 0);
+        perfil.Margin = new Padding(0, 6, 10, 0);
         opciones.Controls.Add(etiquetaPerfil);
         opciones.Controls.Add(perfil);
         var aplicar = Estilo.Boton("Aplicar perfil");
+        aplicar.Margin = new Padding(0, 1, 10, 0);
         aplicar.Click += (_, _) => AplicarPerfil();
+        ayudas.SetToolTip(aplicar, "Rellena los campos vacíos con el perfil elegido sin borrar lo que ya escribiste");
         opciones.Controls.Add(aplicar);
-        estadoPerfil.MaximumSize = new Size(265, 0);
-        estadoPerfil.Margin = new Padding(10, 5, 0, 0);
+        estadoPerfil.MaximumSize = new Size(300, 0);
+        estadoPerfil.ForeColor = Estilo.Secundario;
         opciones.Controls.Add(estadoPerfil);
         perfil.SelectedIndexChanged += (_, _) => ActualizarEstadoPerfil();
         ActualizarEstadoPerfil();
@@ -142,22 +172,63 @@ internal sealed partial class Editor : Form
         return panel;
     }
 
+    private void ConfigurarBarraProgreso()
+    {
+        Estilo.HabilitarDobleBufer(barraProgresoVisual);
+        barraProgresoVisual.Paint += (_, evento) =>
+        {
+            using var fondo = new SolidBrush(Estilo.BordeSuave);
+            evento.Graphics.FillRectangle(fondo, 0, 0, barraProgresoVisual.Width, barraProgresoVisual.Height);
+            int lleno = (int)Math.Round(barraProgresoVisual.Width * (porcentajeProgreso / 100.0));
+            if (lleno <= 0) return;
+            using var relleno = new SolidBrush(porcentajeProgreso == 100 ? Estilo.Exito : Estilo.Principal);
+            evento.Graphics.FillRectangle(relleno, 0, 0, lleno, barraProgresoVisual.Height);
+        };
+    }
+
+    private void RefrescarAvance()
+    {
+        var (completos, total, error) = AvanceTotal();
+        porcentajeProgreso = total == 0 ? 0 : (int)Math.Round(100.0 * completos / total);
+        progresoHistoria.Text = $"Progreso: {completos}/{total} ({porcentajeProgreso} %)" + (error ? " · Revisar !" : "");
+        progresoHistoria.ForeColor = error ? Estilo.Peligro : porcentajeProgreso == 100 ? Estilo.Exito : Estilo.Secundario;
+        barraProgresoVisual.Invalidate();
+        navegacion.Invalidate();
+    }
+
     private void ActualizarPaciente() => paciente.Text = string.IsNullOrWhiteSpace(campos["nombre"].Text)
         ? "Paciente sin identificar" : campos["nombre"].Text.Trim();
 
     private Control CrearNavegacion()
     {
-        var lateral = new Panel { Dock = DockStyle.Left, Width = 254, Padding = new Padding(8, 0, 14, 0) };
-        var titulo = Estilo.Texto("Secciones", 10, true);
+        var lateral = new Panel { Dock = DockStyle.Left, Width = 300, Padding = new Padding(8, 0, 14, 0) };
+        var titulo = Estilo.Texto("Secciones · avance", 10, true);
         titulo.Dock = DockStyle.Top;
         titulo.Padding = new Padding(5, 0, 0, 7);
+        Estilo.HabilitarDobleBufer(navegacion);
         navegacion.BackColor = Estilo.Fondo;
-        navegacion.ItemHeight = 38;
+        navegacion.ItemHeight = 34;
         navegacion.Items.AddRange(Secciones);
         navegacion.DrawItem += DibujarSeccion;
-        titulo.Text = "Secciones · avance";
         navegacion.SelectedIndexChanged += (_, _) => MostrarSeccion();
+
+        var tarjetaAtajos = new Panel
+        {
+            Name = "atajosEditor",
+            Dock = DockStyle.Bottom,
+            AutoSize = true,
+            MinimumSize = new Size(278, 0),
+            BackColor = Estilo.Superficie,
+            Padding = new Padding(10, 7, 10, 7)
+        };
+        Estilo.DibujarTarjeta(tarjetaAtajos);
+        var textoAtajos = Estilo.Texto("Atajos: Ctrl+S Guardar · Ctrl+Enter Finalizar · Ctrl+Re/Av Pág Sección", 8);
+        textoAtajos.ForeColor = Estilo.Secundario;
+        textoAtajos.MaximumSize = new Size(258, 0);
+        tarjetaAtajos.Controls.Add(textoAtajos);
+
         lateral.Controls.Add(navegacion);
+        lateral.Controls.Add(tarjetaAtajos);
         lateral.Controls.Add(titulo);
         return lateral;
     }
@@ -175,14 +246,21 @@ internal sealed partial class Editor : Form
             evento.Graphics.FillRectangle(indicador, evento.Bounds.X, evento.Bounds.Y, 3, evento.Bounds.Height);
         }
         var (marca, colorMarca) = MarcaDeSeccion(evento.Index);
-        const int anchoMarca = 44;
-        var texto = new Rectangle(evento.Bounds.X + 12, evento.Bounds.Y, evento.Bounds.Width - 20 - anchoMarca, evento.Bounds.Height);
+        const int anchoMarca = 42;
+        var texto = new Rectangle(evento.Bounds.X + 10, evento.Bounds.Y, evento.Bounds.Width - 18 - anchoMarca, evento.Bounds.Height);
         var color = contrasteAlto ? Estilo.EnPrincipal : Estilo.Tinta;
-        TextRenderer.DrawText(evento.Graphics, Secciones[evento.Index], seleccionada ? Estilo.LetraFuerte : evento.Font, texto, color,
+        string etiqueta = $"{evento.Index + 1}. {Secciones[evento.Index]}";
+        TextRenderer.DrawText(evento.Graphics, etiqueta, seleccionada ? Estilo.LetraFuerte : evento.Font, texto, color,
             TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
-        var zonaMarca = new Rectangle(evento.Bounds.Right - anchoMarca - 6, evento.Bounds.Y, anchoMarca, evento.Bounds.Height);
-        TextRenderer.DrawText(evento.Graphics, marca, Estilo.LetraFuerte, zonaMarca, contrasteAlto ? Estilo.EnPrincipal : colorMarca,
-            TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
+        var zonaMarca = new Rectangle(evento.Bounds.Right - anchoMarca - 6, evento.Bounds.Y + 6, anchoMarca, evento.Bounds.Height - 12);
+        if (!contrasteAlto && marca.Length > 0)
+        {
+            Color fondoMarca = marca == "!" ? Estilo.FondoPeligro : marca == "✓" ? Estilo.FondoExito : Estilo.Papel;
+            using var relleno = new SolidBrush(fondoMarca);
+            evento.Graphics.FillRectangle(relleno, zonaMarca);
+        }
+        TextRenderer.DrawText(evento.Graphics, marca, Estilo.Fuente(9, true), zonaMarca, contrasteAlto ? Estilo.EnPrincipal : colorMarca,
+            TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
         evento.DrawFocusRectangle();
     }
 
@@ -200,19 +278,26 @@ internal sealed partial class Editor : Form
 
     private void AjustarNavegacion(Control cuerpo, Control lateral)
     {
-        bool compacta = cuerpo.ClientSize.Height < navegacion.ItemHeight * Secciones.Length + 30 ||
-            cuerpo.ClientSize.Width < LogicalToDeviceUnits(825);
+        bool compacta = DebeUsarNavegacionCompacta(cuerpo.ClientSize, navegacion.ItemHeight * Secciones.Length, DeviceDpi);
         lateral.Visible = !compacta;
         navegacionCompacta.Visible = compacta;
     }
+
+    internal static bool DebeUsarNavegacionCompacta(Size areaCuerpo, int altoListaSecciones, int dpi) =>
+        areaCuerpo.Height < altoListaSecciones + EscalarDpi(MargenAlturaNavegacion, dpi) ||
+        areaCuerpo.Width < EscalarDpi(AnchoMinimoNavegacionLateral, dpi);
+
+    private static int EscalarDpi(int valorLogico, int dpi) => (int)Math.Round(valorLogico * (dpi / 96.0));
 
     private void ActualizarEstadoPerfil()
     {
         var aplicado = perfil.Items.Cast<PerfilClinico>().FirstOrDefault(opcion => opcion.Id == perfilAplicado?.Id);
         var elegido = perfil.SelectedItem as PerfilClinico;
+        bool dosLineas = elegido is not null && elegido.Id != aplicado?.Id;
+        estadoPerfil.Margin = new Padding(4, dosLineas ? 4 : 12, 0, 0);
         estadoPerfil.Text = aplicado is null ? "Sin perfil aplicado" : $"Aplicado: {aplicado.Nombre}";
-        if (elegido is not null && elegido.Id != aplicado?.Id)
-            estadoPerfil.Text += Environment.NewLine + $"Por aplicar: {elegido.Nombre}";
+        if (dosLineas)
+            estadoPerfil.Text += Environment.NewLine + $"Por aplicar: {elegido!.Nombre}";
     }
 
     private void AplicarPerfil()
@@ -224,31 +309,36 @@ internal sealed partial class Editor : Form
         }
         try
         {
-            var datos = LeerDatos(false);
+            var datos = LeerDatos(exigirNombre: false, validarSignos: false);
             perfilAplicado = Perfiles.Aplicar(elegido, datos, perfilAplicado);
             ActualizarEstadoPerfil();
             valoresIniciales.Clear();
             foreach (var dato in datos) valoresIniciales.Add(dato.Key, dato.Value);
-            int seccion = navegacion.SelectedIndex;
-            contenido.SuspendLayout();
-            fecha.Parent?.Controls.Remove(fecha);
-            foreach (var pagina in paginas) pagina.Dispose();
-            paginas.Clear();
-            campos.Clear();
-            selecciones.Clear();
-            vitales.Clear();
-            (laboratorios, sonografias) = CrearEntradasDeEstudios(valoresIniciales);
-            CrearPaginas();
-            campos["nombre"].TextChanged += (_, _) => ActualizarPaciente();
+            SincronizarControlesConPerfil(datos);
             ActualizarPaciente();
-            contenido.ResumeLayout(true);
-            navegacion.SelectedIndex = seccion;
-            MostrarSeccion();
+            sugerencias?.Actualizar();
+            RefrescarAvance();
             aviso.ForeColor = Estilo.Guardar;
             aviso.Text = $"Perfil aplicado: {elegido.Nombre}. Puedes editar todos los campos.";
             aviso.Visible = true;
         }
         catch (ArgumentException error) { MostrarAviso(error.Message); }
+    }
+
+    private void SincronizarControlesConPerfil(IReadOnlyDictionary<string, string> datos)
+    {
+        foreach (var (clave, entrada) in campos)
+        {
+            string nuevo = datos.GetValueOrDefault(clave, "").ReplaceLineEndings(Environment.NewLine);
+            if (entrada.Text.Trim() == nuevo.Trim()) continue;
+            entrada.Text = nuevo;
+        }
+        foreach (var (clave, seleccion) in selecciones)
+        {
+            string nuevo = datos.GetValueOrDefault(clave, "");
+            if (!string.Equals(seleccion.Valor, nuevo, StringComparison.OrdinalIgnoreCase))
+                seleccion.Elegir(nuevo);
+        }
     }
 
     private void CrearPaginas()
@@ -285,7 +375,7 @@ internal sealed partial class Editor : Form
     private SeleccionClinica AgregarSeleccion(FlowLayoutPanel pagina, string clave, string etiqueta, string[] opciones)
     {
         var seleccion = new SeleccionClinica(clave, opciones, valoresIniciales.GetValueOrDefault(clave, ""));
-        seleccion.Editada += (_, _) => navegacion.Invalidate();
+        seleccion.Editada += (_, _) => RefrescarAvance();
         selecciones.Add(clave, seleccion);
         Estilo.Campo(pagina, etiqueta, seleccion);
         return seleccion;
@@ -310,7 +400,9 @@ internal sealed partial class Editor : Form
         AgregarCampo(Celda(cabecera), "nombre");
         Estilo.Campo(Celda(cabecera), "Fecha y hora de atención", fecha);
         var identificadores = Cuadricula(pagina, 2);
-        AgregarCampo(Celda(identificadores), "cedula");
+        var celdaCedula = Celda(identificadores);
+        AgregarCampo(celdaCedula, "cedula");
+        AgregarAvisoCedula(celdaCedula, campos["cedula"]);
         AgregarCampo(Celda(identificadores), "nss");
         CrearAccionesAfiliada(pagina);
         var contacto = Cuadricula(pagina, 3);
@@ -319,6 +411,26 @@ internal sealed partial class Editor : Form
         var domicilio = Cuadricula(pagina, 2);
         AgregarCampo(Celda(domicilio), "direccion");
         AgregarCampo(Celda(domicilio), "nacionalidad");
+    }
+
+    private static void AgregarAvisoCedula(FlowLayoutPanel celda, TextBox cedula)
+    {
+        var avisoCedula = Estilo.Texto("Verifica el dígito final de la cédula (no impide guardar).", 9);
+        avisoCedula.Name = "avisoCedula";
+        avisoCedula.ForeColor = Estilo.Atencion;
+        avisoCedula.AccessibleRole = AccessibleRole.Alert;
+        avisoCedula.Margin = new Padding(0, 0, 0, 6);
+        void Actualizar()
+        {
+            string limpio = Clinica.DigitosIdentificador(cedula.Text);
+            avisoCedula.Visible = limpio.Length == 11 && limpio.All(char.IsAsciiDigit) && !Clinica.CedulaDominicanaValida(limpio);
+        }
+        void AjustarAncho() => avisoCedula.MaximumSize = new Size(Math.Max(120, celda.ClientSize.Width - 6), 0);
+        AjustarAncho();
+        celda.SizeChanged += (_, _) => AjustarAncho();
+        cedula.TextChanged += (_, _) => Actualizar();
+        Actualizar();
+        celda.Controls.Add(avisoCedula);
     }
 
     private static (EntradaEstudios Laboratorios, EntradaEstudios Sonografias) CrearEntradasDeEstudios(
@@ -359,7 +471,7 @@ internal sealed partial class Editor : Form
         entrada.Editada += (_, _) =>
         {
             aviso.Visible = false;
-            navegacion.Invalidate();
+            RefrescarAvance();
         };
         Estilo.Campo(Celda(columnas), etiqueta, entrada);
     }
@@ -433,7 +545,14 @@ internal sealed partial class Editor : Form
             ScrollBars = larga ? ScrollBars.Vertical : ScrollBars.None
         };
         if (Clinica.IdentificacionDestacada(clave)) entrada.Font = Estilo.LetraFuerte;
-        if (clave == "nss") entrada.PlaceholderText = "NSS tal como está registrado";
+        entrada.PlaceholderText = clave switch
+        {
+            "nss" => "NSS tal como está registrado",
+            "cedula" => "11 dígitos (ej. 001-0000000-0)",
+            "telefono" => "10 dígitos (ej. 809-000-0000)",
+            "edad" => "Años",
+            _ => ""
+        };
         if (larga) entrada.Height = clave is "motivo" or "manejo" or "diagnosticos" ? 100 : 64;
         if (panel.Parent is TableLayoutPanel tabla)
             tabla.ClientSizeChanged += (_, _) => entrada.Width = Math.Max(110, tabla.Width / tabla.ColumnCount - 27);
@@ -442,7 +561,7 @@ internal sealed partial class Editor : Form
         entrada.TextChanged += (_, _) =>
         {
             aviso.Visible = false;
-            navegacion.Invalidate();
+            RefrescarAvance();
         };
         campos.Add(clave, entrada);
         Estilo.Campo(panel, etiqueta, entrada);
@@ -450,53 +569,138 @@ internal sealed partial class Editor : Form
 
     private static void AdaptarAncho(FlowLayoutPanel panel, Control control)
     {
-        panel.ClientSizeChanged += (_, _) =>
-            control.Width = Math.Max(125, panel.ClientSize.Width - panel.Padding.Horizontal - 20);
+        int margenScroll = panel.AutoScroll ? 20 : 0;
+        void Ajustar()
+        {
+            int ancho = Math.Max(125, panel.ClientSize.Width - panel.Padding.Horizontal - margenScroll);
+            if (control.AutoSize) control.MinimumSize = new Size(ancho, 0);
+            control.Width = ancho;
+        }
+        Ajustar();
+        panel.ClientSizeChanged += (_, _) => Ajustar();
     }
 
     private Control CrearAcciones()
     {
-        var pie = new Panel { Dock = DockStyle.Bottom, AutoSize = true, BackColor = Estilo.Papel };
-        aviso.Dock = DockStyle.Top;
-        aviso.Padding = new Padding(18, 3, 0, 0);
-        aviso.ForeColor = SystemInformation.HighContrast ? Estilo.Tinta : Color.FromArgb(155, 47, 34);
+        var pie = new TableLayoutPanel
+        {
+            Name = "pieEditor",
+            Dock = DockStyle.Bottom,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1,
+            RowCount = 4,
+            BackColor = Estilo.Papel,
+            Padding = new Padding(0, 2, 0, 0)
+        };
+        pie.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        for (int i = 0; i < 4; i++) pie.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        pie.Paint += (_, evento) =>
+        {
+            using var linea = new Pen(Estilo.Linea);
+            evento.Graphics.DrawLine(linea, 0, 0, pie.Width, 0);
+        };
+
+        aviso.Margin = new Padding(18, 4, 18, 0);
+        aviso.ForeColor = Estilo.Peligro;
         aviso.Visible = false;
-        var acciones = Estilo.Barra(DockStyle.Bottom);
-        acciones.FlowDirection = FlowDirection.RightToLeft;
-        SetAccion(acciones, "Cerrar", Close);
-        SetAccion(acciones, "Descartar cambios", DescartarBorrador);
+        estadoReserva.Margin = new Padding(18, 2, 18, 0);
+        estadoReserva.ForeColor = Estilo.Peligro;
+        estadoReserva.AccessibleRole = AccessibleRole.Alert;
+        estadoReserva.Visible = false;
+        estadoBorrador.Margin = new Padding(18, 2, 18, 0);
+        estadoBorrador.ForeColor = Estilo.Secundario;
+        estadoBorrador.Visible = false;
+        pie.SizeChanged += (_, _) =>
+        {
+            int anchoUtil = Math.Max(200, pie.ClientSize.Width - 36);
+            aviso.MaximumSize = new Size(anchoUtil, 0);
+            estadoReserva.MaximumSize = new Size(anchoUtil, 0);
+            estadoBorrador.MaximumSize = new Size(anchoUtil, 0);
+        };
+
+        var barra = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 2,
+            RowCount = 1,
+            BackColor = Estilo.Papel,
+            Padding = new Padding(14, 4, 14, 6),
+            Margin = Padding.Empty
+        };
+        barraPie = barra;
+        barra.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        barra.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        barra.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        var navegacionSecciones = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
+        barraNavegacionPie = navegacionSecciones;
+        retroceder.Click += (_, _) => navegacion.SelectedIndex--;
+        avanzar.Click += (_, _) => navegacion.SelectedIndex++;
+        navegacionSecciones.Controls.AddRange([retroceder, avanzar]);
+        ayudas.SetToolTip(avanzar, "Sección siguiente (Ctrl+Av Pág)");
+        ayudas.SetToolTip(retroceder, "Sección anterior (Ctrl+Re Pág)");
+
+        var acciones = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = true,
+            Anchor = AnchorStyles.Top | AnchorStyles.Right,
+            Margin = Padding.Empty
+        };
+        barraAccionesPie = acciones;
         if (anterior?.Finalizada == true)
         {
-            ayudas.SetToolTip(SetAccion(acciones, "Guardar corrección", () => Guardar(true), Estilo.Guardar), "Guardar la corrección con su motivo (Ctrl+S)");
             motivo.PlaceholderText = "Motivo de la corrección";
             motivo.AccessibleName = "Motivo de la corrección";
+            motivo.Margin = new Padding(0, 8, 8, 3);
             acciones.Controls.Add(motivo);
+            ayudas.SetToolTip(SetAccion(acciones, "Guardar corrección", () => Guardar(true), Estilo.Guardar), "Guardar la corrección con su motivo (Ctrl+S)");
         }
         else
         {
+            ayudas.SetToolTip(SetAccion(acciones, "Guardar borrador", () => Guardar(false), Estilo.Guardar), "Guardar sin finalizar (Ctrl+S)");
             ayudas.SetToolTip(SetAccion(acciones, imprimirAlFinalizar ? "Finalizar e imprimir" : "Finalizar", () => Guardar(true), Estilo.Principal),
                 "Cerrar la atención. Los cambios posteriores requerirán un motivo (Ctrl+Enter)");
-            ayudas.SetToolTip(SetAccion(acciones, "Guardar borrador", () => Guardar(false), Estilo.Guardar), "Guardar sin finalizar (Ctrl+S)");
         }
-        retroceder.Click += (_, _) => navegacion.SelectedIndex--;
-        avanzar.Click += (_, _) => navegacion.SelectedIndex++;
-        acciones.Controls.Add(avanzar);
-        acciones.Controls.Add(retroceder);
-        ayudas.SetToolTip(avanzar, "Sección siguiente (Ctrl+Av Pág)");
-        ayudas.SetToolTip(retroceder, "Sección anterior (Ctrl+Re Pág)");
-        pie.Controls.Add(acciones);
-        estadoBorrador.Dock = DockStyle.Top;
-        estadoBorrador.ForeColor = Estilo.Secundario;
-        estadoBorrador.Padding = new Padding(18, 2, 0, 0);
-        estadoBorrador.Visible = false;
-        pie.Controls.Add(estadoBorrador);
-        estadoReserva.Dock = DockStyle.Top;
-        estadoReserva.Padding = new Padding(18, 2, 0, 0);
-        estadoReserva.AccessibleRole = AccessibleRole.Alert;
-        estadoReserva.Visible = false;
-        pie.Controls.Add(estadoReserva);
-        pie.Controls.Add(aviso);
+        var descartar = Estilo.BotonPeligro("Descartar cambios");
+        descartar.Margin = new Padding(0, 3, 8, 3);
+        descartar.Click += (_, _) => DescartarBorrador();
+        acciones.Controls.Add(descartar);
+        ayudas.SetToolTip(descartar, "Eliminar el borrador recuperable de esta sesión previa confirmación");
+        var cerrar = SetAccion(acciones, "Cerrar", Close);
+        cerrar.Margin = new Padding(0, 3, 0, 3);
+        ayudas.SetToolTip(cerrar, "Cerrar el editor. Los cambios no finalizados quedan en el borrador recuperable.");
+
+        barra.Controls.Add(navegacionSecciones, 0, 0);
+        barra.Controls.Add(acciones, 1, 0);
+        pie.Controls.Add(aviso, 0, 0);
+        pie.Controls.Add(estadoReserva, 0, 1);
+        pie.Controls.Add(estadoBorrador, 0, 2);
+        pie.Controls.Add(barra, 0, 3);
         return pie;
+    }
+
+    protected override void OnLayout(LayoutEventArgs evento)
+    {
+        if (ClientSize.Width > 0 && barraAccionesPie is not null && barraNavegacionPie is not null && barraPie is not null)
+        {
+            int relleno = barraPie.Padding.Horizontal + LogicalToDeviceUnits(12);
+            int anchoAcciones = Math.Max(LogicalToDeviceUnits(160), ClientSize.Width - relleno - barraNavegacionPie.PreferredSize.Width);
+            int anchoUnaFila = barraAccionesPie.Controls.Cast<Control>().Sum(c => c.PreferredSize.Width + c.Margin.Horizontal);
+            var minimo = new Size(Math.Min(anchoAcciones, anchoUnaFila), 0);
+            var maximo = new Size(anchoAcciones, 0);
+            if (barraAccionesPie.MinimumSize != minimo || barraAccionesPie.MaximumSize != maximo)
+            {
+                barraAccionesPie.MinimumSize = minimo;
+                barraAccionesPie.MaximumSize = maximo;
+            }
+        }
+        base.OnLayout(evento);
     }
 
     private static Button SetAccion(Control barra, string texto, Action ejecutar, Color? color = null)
@@ -608,7 +812,7 @@ internal sealed partial class Editor : Form
 
     private void MostrarAviso(string mensaje)
     {
-        aviso.ForeColor = SystemInformation.HighContrast ? Estilo.Tinta : Color.FromArgb(155, 47, 34);
+        aviso.ForeColor = Estilo.Peligro;
         aviso.Text = mensaje;
         aviso.AccessibleRole = AccessibleRole.Alert;
         aviso.Visible = true;

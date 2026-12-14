@@ -9,9 +9,8 @@ internal sealed partial class Historias
     private void PrepararRespaldoAutomatico()
     {
         avisoSeguridad.Name = "avisoSeguridad";
-        avisoSeguridad.ForeColor = SystemInformation.HighContrast ? Estilo.Tinta : Color.FromArgb(155, 47, 34);
+        avisoSeguridad.ForeColor = Estilo.Peligro;
         avisoSeguridad.AccessibleRole = AccessibleRole.Alert;
-        avisoSeguridad.MaximumSize = new Size(1100, 0);
 
         revisionRespaldo.Tick += async (_, _) => await Respaldar();
         Shown += async (_, _) => { revisionRespaldo.Start(); await Respaldar(); };

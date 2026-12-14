@@ -6,8 +6,11 @@ internal sealed partial class Historias
 {
     private readonly ToolTip ayudas = new() { AutoPopDelay = 8000, InitialDelay = 400 };
     private readonly FlowLayoutPanel estadoConexion = new() { AutoSize = true, WrapContents = false, Margin = new Padding(0, 4, 0, 0) };
-    private readonly Label puntoConexion = new() { Text = "●", AutoSize = true, Font = new Font("Segoe UI", 10), Margin = new Padding(0, 2, 2, 0) };
+    private readonly Label puntoConexion = new() { Text = "●", AutoSize = true, Font = Estilo.Fuente(10), Margin = new Padding(0, 2, 2, 0) };
     private readonly Panel bannerSeguridad = new() { Dock = DockStyle.Top, AutoSize = true, Visible = false, Name = "bannerSeguridad" };
+    private readonly Panel resumenSeleccion = new() { Dock = DockStyle.Bottom, AutoSize = true, Visible = false, Name = "resumenSeleccion", BackColor = Estilo.Superficie, Padding = new Padding(18, 5, 18, 5) };
+    private readonly Label textoResumenSeleccion = Estilo.Texto("", 9);
+    private Button? botonConfigurarRespaldo;
 
     private Control CrearCabecera(bool bloqueoDisponible)
     {
@@ -32,8 +35,14 @@ internal sealed partial class Historias
         puntoConexion.AccessibleName = "Estado de la conexión con Admisión";
         estadoConexion.Controls.Add(puntoConexion);
         izquierda.Controls.Add(estadoConexion);
+        var sesion = CrearSesion(bloqueoDisponible);
         cabecera.Controls.Add(izquierda, 0, 0);
-        cabecera.Controls.Add(CrearSesion(bloqueoDisponible), 1, 0);
+        cabecera.Controls.Add(sesion, 1, 0);
+        cabecera.SizeChanged += (_, _) =>
+        {
+            int maximo = Math.Max(220, cabecera.ClientSize.Width - sesion.Width - cabecera.Padding.Horizontal - 36);
+            conexion.MaximumSize = new Size(maximo, 0);
+        };
         return cabecera;
     }
 
@@ -51,11 +60,7 @@ internal sealed partial class Historias
             Margin = new Padding(12, 4, 0, 0),
             AccessibleName = "Sesión activa"
         };
-        tarjeta.Paint += (_, evento) =>
-        {
-            using var borde = new Pen(Estilo.Linea);
-            evento.Graphics.DrawRectangle(borde, 0, 0, tarjeta.Width - 1, tarjeta.Height - 1);
-        };
+        Estilo.DibujarTarjeta(tarjeta, Estilo.Principal);
         var datos = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(0, 0, 12, 0) };
         var rotulo = Estilo.Texto("SESIÓN ACTIVA", 8, true);
         rotulo.ForeColor = Estilo.Secundario;
@@ -63,8 +68,11 @@ internal sealed partial class Historias
         nombre.Name = "nombreSesion";
         nombre.MaximumSize = new Size(320, 0);
         nombre.AutoEllipsis = true;
-        var rol = Estilo.Texto($"{(usuario.Administrador ? "Administrador" : "Médico")} · {usuario.Exequatur}", 9);
-        rol.ForeColor = usuario.Administrador ? Estilo.Principal : Estilo.Secundario;
+        var rol = Estilo.Insignia(
+            $"{(usuario.Administrador ? "Administrador" : "Médico")} · {usuario.Exequatur}",
+            usuario.Administrador ? Estilo.FondoInsignia : Estilo.Fondo,
+            usuario.Administrador ? Estilo.Principal : Estilo.Secundario);
+        rol.Margin = new Padding(0, 3, 0, 0);
         datos.Controls.AddRange([rotulo, nombre, rol]);
         tarjeta.Controls.Add(datos, 0, 0);
 
@@ -88,21 +96,32 @@ internal sealed partial class Historias
     private Control CrearBannerSeguridad()
     {
         bannerSeguridad.BackColor = Estilo.FondoPeligro;
-        bannerSeguridad.Padding = new Padding(18, 6, 18, 6);
-        var fila = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, BackColor = Estilo.FondoPeligro };
+        bannerSeguridad.Padding = new Padding(18, 8, 18, 8);
+        var fila = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            ColumnCount = 2,
+            RowCount = 1,
+            BackColor = Estilo.FondoPeligro,
+            Margin = Padding.Empty
+        };
         fila.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         fila.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        avisoSeguridad.Margin = new Padding(0, 8, 12, 4);
+        fila.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        avisoSeguridad.Margin = new Padding(0, 4, 12, 4);
         fila.Controls.Add(avisoSeguridad, 0, 0);
         if (usuario.Administrador)
         {
-            var configurar = Estilo.BotonPeligro("Configurar respaldo");
-            configurar.Name = "configurarRespaldo";
-            configurar.BackColor = Estilo.Papel;
-            configurar.Anchor = AnchorStyles.Right;
-            configurar.Click += (_, _) => AbrirRespaldos();
-            fila.Controls.Add(configurar, 1, 0);
+            botonConfigurarRespaldo = Estilo.BotonPeligro("Configurar respaldo");
+            botonConfigurarRespaldo.Name = "configurarRespaldo";
+            botonConfigurarRespaldo.BackColor = Estilo.Papel;
+            botonConfigurarRespaldo.Anchor = AnchorStyles.Right;
+            botonConfigurarRespaldo.Margin = new Padding(6, 2, 0, 2);
+            botonConfigurarRespaldo.Click += (_, _) => AbrirRespaldos();
+            fila.Controls.Add(botonConfigurarRespaldo, 1, 0);
         }
+        avisoSeguridad.TextChanged += (_, _) => AjustarBannerSeguridad();
         bannerSeguridad.Controls.Add(fila);
         bannerSeguridad.Paint += (_, evento) =>
         {
@@ -110,6 +129,29 @@ internal sealed partial class Historias
             evento.Graphics.FillRectangle(borde, 0, 0, 4, bannerSeguridad.Height);
         };
         return bannerSeguridad;
+    }
+
+    protected override void OnLayout(LayoutEventArgs evento)
+    {
+        AjustarBannerSeguridad();
+        if (seleccionActual is not null || seleccionadasCount > 1)
+            resumenSeleccion.Visible = ClientSize.Height >= 630 || !bannerSeguridad.Visible;
+        base.OnLayout(evento);
+    }
+
+    private void AjustarBannerSeguridad()
+    {
+        if (ClientSize.Width <= 0) return;
+        int ocupadoBoton = botonConfigurarRespaldo is not null
+            ? botonConfigurarRespaldo.PreferredSize.Width + botonConfigurarRespaldo.Margin.Horizontal : 0;
+        int anchoMaximo = Math.Max(180, ClientSize.Width - bannerSeguridad.Padding.Horizontal - ocupadoBoton - avisoSeguridad.Margin.Horizontal);
+        int altoTexto = avisoSeguridad.Text.Length == 0 ? 0
+            : TextRenderer.MeasureText(avisoSeguridad.Text, avisoSeguridad.Font,
+                new Size(anchoMaximo, int.MaxValue), TextFormatFlags.WordBreak).Height;
+        var minimo = new Size(anchoMaximo, altoTexto);
+        if (avisoSeguridad.MinimumSize == minimo && avisoSeguridad.MaximumSize.Width == anchoMaximo) return;
+        avisoSeguridad.MinimumSize = minimo;
+        avisoSeguridad.MaximumSize = new Size(anchoMaximo, 0);
     }
 
     private void AbrirRespaldos()
@@ -137,8 +179,8 @@ internal sealed partial class Historias
         };
         pie.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         pie.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        var izquierda = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
-        resultados.Margin = new Padding(0, 13, 24, 0);
+        var izquierda = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = Padding.Empty };
+        resultados.Margin = new Padding(0, 11, 16, 4);
         izquierda.Controls.Add(resultados);
         retirar.Margin = new Padding(0, 3, 8, 3);
         izquierda.Controls.Add(retirar);
@@ -151,6 +193,14 @@ internal sealed partial class Historias
         ayudas.SetToolTip(abrir, "Abrir la historia seleccionada (Enter o doble clic)");
         ayudas.SetToolTip(imprimir, "Imprimir la historia finalizada en papel carta");
         ayudas.SetToolTip(exportar, "Guardar la historia como PDF");
+        void AjustarResultados()
+        {
+            int disponible = pie.ClientSize.Width - pie.Padding.Horizontal - derecha.PreferredSize.Width;
+            int maximo = Math.Max(110, disponible - retirar.PreferredSize.Width - retirar.Margin.Horizontal - resultados.Margin.Horizontal - 8);
+            resultados.MaximumSize = new Size(maximo, 0);
+        }
+        AjustarResultados();
+        pie.SizeChanged += (_, _) => AjustarResultados();
         pie.Controls.Add(izquierda, 0, 0);
         pie.Controls.Add(derecha, 1, 0);
         pie.Paint += (_, evento) =>
@@ -161,6 +211,38 @@ internal sealed partial class Historias
         return pie;
     }
 
+    private Control CrearResumenSeleccion()
+    {
+        textoResumenSeleccion.ForeColor = Estilo.Secundario;
+        textoResumenSeleccion.AutoEllipsis = true;
+        textoResumenSeleccion.Dock = DockStyle.Fill;
+        resumenSeleccion.Controls.Add(textoResumenSeleccion);
+        resumenSeleccion.Paint += (_, evento) =>
+        {
+            using var linea = new Pen(Estilo.BordeSuave);
+            evento.Graphics.DrawLine(linea, 0, 0, resumenSeleccion.Width, 0);
+        };
+        return resumenSeleccion;
+    }
+
+    private FilaHistoria? seleccionActual;
+    private int seleccionadasCount;
+
+    private void ActualizarResumenSeleccion(FilaHistoria? fila, int seleccionadas)
+    {
+        seleccionActual = fila;
+        seleccionadasCount = seleccionadas;
+        if (fila is null)
+        {
+            resumenSeleccion.Visible = false;
+            return;
+        }
+        textoResumenSeleccion.Text = seleccionadas > 1
+            ? $"{seleccionadas} atenciones seleccionadas · Clic derecho o Eliminar del listado para mover o retirar"
+            : $"Seleccionada: {fila.Nombre} · {fila.Estado} · {fila.Fecha} — Doble clic o Enter para abrir";
+        resumenSeleccion.Visible = ClientSize.Height >= 630 || !bannerSeguridad.Visible;
+    }
+
     private void PrepararAtajos()
     {
         KeyPreview = true;
@@ -169,7 +251,8 @@ internal sealed partial class Historias
             Action? accion = evento.KeyData switch
             {
                 Keys.Control | Keys.N => () => Editar(null),
-                Keys.Control | Keys.F => () => { buscar.Focus(); buscar.SelectAll(); },
+                Keys.Control | Keys.F => () => { buscar.Focus(); buscar.SelectAll(); }
+                ,
                 Keys.Control | Keys.L when verificarClave is not null => Bloquear,
                 Keys.F5 => Recargar,
                 Keys.Escape when buscar.Focused && buscar.Text.Length > 0 => buscar.Clear,
