@@ -194,6 +194,7 @@ internal sealed partial class Editor : Form
         progresoHistoria.ForeColor = error ? Estilo.Peligro : porcentajeProgreso == 100 ? Estilo.Exito : Estilo.Secundario;
         barraProgresoVisual.Invalidate();
         navegacion.Invalidate();
+        ActualizarAyudasClinicas();
     }
 
     private void ActualizarPaciente() => paciente.Text = string.IsNullOrWhiteSpace(campos["nombre"].Text)
@@ -350,6 +351,7 @@ internal sealed partial class Editor : Form
         CrearAtencionesPrevias(consulta);
         AgregarCampos(consulta, "antecedentes", "medicamentos");
         CrearAlergias(consulta);
+        CrearObstetricia(consulta);
         AgregarCampos(Pagina(Secciones[2]), "abdomen", "especuloscopia", "tacto");
         CrearVitales();
         CrearLaboratorios();
@@ -391,6 +393,7 @@ internal sealed partial class Editor : Form
         pagina.Controls.Add(sugerencias);
         AdaptarAncho(pagina, sugerencias);
         AgregarSeleccion(pagina, "estatus", "Estatus del paciente", OpcionesClinicas.Estatus);
+        CrearIndicaciones(pagina);
     }
 
     private void CrearDatos()
@@ -462,6 +465,7 @@ internal sealed partial class Editor : Form
         AgregarVital(columnas, "fr", "Frecuencia respiratoria");
         AgregarVital(columnas, "spo2", "Saturación de oxígeno");
         AgregarVital(columnas, "pc", "PC en 10 minutos");
+        CrearAlertas(pagina);
     }
 
     private void AgregarVital(TableLayoutPanel columnas, string clave, string etiqueta)
@@ -531,7 +535,7 @@ internal sealed partial class Editor : Form
     private void AgregarCampo(FlowLayoutPanel panel, string clave)
     {
         bool identificacion = Clinica.Secciones["Datos de la paciente"].ContainsKey(clave);
-        bool larga = !identificacion && clave is not ("previas" or "lugar" or "alergias" or "estatus" or "origen");
+        bool larga = !identificacion && !Obstetricia.EsClave(clave) && clave is not ("previas" or "lugar" or "alergias" or "estatus" or "origen");
         string etiqueta = Clinica.Secciones.Values.First(seccion => seccion.ContainsKey(clave))[clave];
         if (clave == "nombre") etiqueta += " (obligatorio)";
         if (clave == "motivo") etiqueta = "Motivo y evolución";
@@ -551,9 +555,11 @@ internal sealed partial class Editor : Form
             "cedula" => "11 dígitos (ej. 001-0000000-0)",
             "telefono" => "10 dígitos (ej. 809-000-0000)",
             "edad" => "Años",
+            "fum" => "dd/mm/aaaa o NO RECUERDA",
+            "gestas" or "partos" or "cesareas" or "abortos" => "0",
             _ => ""
         };
-        if (larga) entrada.Height = clave is "motivo" or "manejo" or "diagnosticos" ? 100 : 64;
+        if (larga) entrada.Height = clave is "motivo" or "manejo" or "diagnosticos" or "indicaciones" ? 100 : 64;
         if (panel.Parent is TableLayoutPanel tabla)
             tabla.ClientSizeChanged += (_, _) => entrada.Width = Math.Max(110, tabla.Width / tabla.ColumnCount - 27);
         else
@@ -726,6 +732,7 @@ internal sealed partial class Editor : Form
             MarcarError(campos["nombre"]);
             throw new ArgumentException("Escribe el nombre completo de la paciente.");
         }
+        if (validarSignos) ValidarObstetricia(datos);
         foreach (var (clave, entrada) in vitales)
         {
             try { datos[clave] = entrada.Valor(); }
@@ -753,6 +760,7 @@ internal sealed partial class Editor : Form
             var datos = LeerDatos();
             if (finalizada) RevisarDetalles(datos);
             var actual = HistoriaActual(datos, finalizada);
+            if (!ConfirmarAntesDeGuardar(actual, finalizada)) return;
             HistoriaGuardada = archivo.Guardar(usuario, actual, anterior, motivo.Text.Trim());
             guardadoConfirmado = true;
             SolicitaImpresion = finalizada && imprimirAlFinalizar && anterior?.Finalizada != true;

@@ -188,11 +188,12 @@ internal sealed partial class Historias
             ? "Quita la atención del listado. La historia clínica y su auditoría se conservan."
             : "Quita la atención del listado. Requiere la contraseña de un administrador. La historia se conserva.");
         var derecha = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Anchor = AnchorStyles.Right, Margin = Padding.Empty };
-        derecha.Controls.AddRange([exportar, imprimir, abrir]);
+        derecha.Controls.AddRange([indicaciones, exportar, imprimir, abrir]);
         abrir.Margin = new Padding(0, 3, 0, 3);
         ayudas.SetToolTip(abrir, "Abrir la historia seleccionada (Enter o doble clic)");
         ayudas.SetToolTip(imprimir, "Imprimir la historia finalizada en papel carta");
         ayudas.SetToolTip(exportar, "Guardar la historia como PDF");
+        ayudas.SetToolTip(indicaciones, "Hoja para la paciente con sus indicaciones y los signos de alarma (historias finalizadas)");
         void AjustarResultados()
         {
             int disponible = pie.ClientSize.Width - pie.Padding.Horizontal - derecha.PreferredSize.Width;

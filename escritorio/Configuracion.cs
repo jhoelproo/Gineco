@@ -123,6 +123,10 @@ internal sealed class Configuracion : Form
             if (campos.CurrentRow is { } fila) EditarTexto(fila);
         };
         barra.Controls.Add(editar);
+        var analizar = Estilo.Boton("Analizar historias…");
+        analizar.Name = "analizarHistorias";
+        analizar.Click += (_, _) => AnalizarHistorias();
+        barra.Controls.Add(analizar);
         campos.Name = "predeterminados";
         campos.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Sección / campo", ReadOnly = true, FillWeight = 45 });
         campos.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Texto predeterminado editable", FillWeight = 55 });
@@ -199,6 +203,34 @@ internal sealed class Configuracion : Form
         contenido.Controls.Add(tarjeta);
         pagina.Controls.Add(contenido);
         return pagina;
+    }
+
+    internal static Func<IWin32Window, string?> ElegirDestinoAnalisis { get; set; } = duena =>
+    {
+        using var selector = new SaveFileDialog
+        {
+            Filter = "Informe de texto (*.md)|*.md",
+            FileName = $"Gineco-analisis-{DateTime.Now:yyyy-MM-dd}.md"
+        };
+        return selector.ShowDialog(duena) == DialogResult.OK ? selector.FileName : null;
+    };
+
+    /// <summary>Genera el informe anónimo de lo escrito en las historias de este puesto para
+    /// diseñar los perfiles. Solo el administrador puede generarlo.</summary>
+    private void AnalizarHistorias()
+    {
+        if (ElegirDestinoAnalisis(this) is not { } ruta) return;
+        try
+        {
+            File.WriteAllText(ruta, AnalisisHistorias.Generar(archivo.Listar(usuario), Clinica.HoraHospital()), System.Text.Encoding.UTF8);
+            estado.ForeColor = Estilo.Guardar;
+            estado.Text = $"Informe anónimo guardado en {ruta}.";
+            estado.Visible = true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, "No se pudo guardar el informe. Elige otra carpeta.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private void CargarPerfil()
@@ -373,10 +405,10 @@ internal sealed class RevisionExportacion : Form
     };
     internal string? CampoParaRevisar { get; private set; }
 
-    internal RevisionExportacion(ExportacionPreparada preparada, bool imprimir = false)
+    internal RevisionExportacion(ExportacionPreparada preparada, bool imprimir = false, bool finalizar = false)
     {
         Estilo.Ventana(this);
-        Text = imprimir ? "Confirmar impresión" : "Revisar antes de exportar";
+        Text = finalizar ? "Revisar antes de finalizar" : imprimir ? "Confirmar impresión" : "Revisar antes de exportar";
         StartPosition = FormStartPosition.CenterParent;
         ClientSize = new Size(740, 500);
         MinimumSize = new Size(560, 350);
@@ -399,14 +431,15 @@ internal sealed class RevisionExportacion : Form
             using var linea = new Pen(Estilo.Linea);
             evento.Graphics.DrawLine(linea, 0, 0, barra.Width, 0);
         };
-        var cancelar = Estilo.Boton("Cancelar");
+        var cancelar = Estilo.Boton(finalizar ? "Seguir editando" : "Cancelar");
         cancelar.DialogResult = DialogResult.Cancel;
         var acciones = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Anchor = AnchorStyles.Right, Margin = Padding.Empty };
         var revisar = Estilo.Boton("Revisar historia");
         revisar.Click += (_, _) => RevisarSeleccion(detalle.SelectedNode?.Tag as string);
         detalle.AfterSelect += (_, evento) => revisar.Text = evento.Node?.Tag is string ? "Ir al campo" : "Revisar historia";
         detalle.NodeMouseDoubleClick += (_, evento) => { if (evento.Node?.Tag is string campo) RevisarSeleccion(campo); };
-        var continuar = Estilo.Boton(imprimir ? "Confirmar e imprimir" : "Continuar y exportar", Estilo.Principal);
+        var continuar = Estilo.Boton(finalizar ? (imprimir ? "Finalizar e imprimir de todos modos" : "Finalizar de todos modos")
+            : imprimir ? "Confirmar e imprimir" : "Continuar y exportar", Estilo.Principal);
         continuar.Margin = new Padding(0, 3, 0, 3);
         continuar.DialogResult = DialogResult.OK;
         acciones.Controls.AddRange([revisar, continuar]);
@@ -417,7 +450,9 @@ internal sealed class RevisionExportacion : Form
         Controls.Add(marco);
         Controls.Add(CrearResumen(preparada));
         Controls.Add(barra);
-        Controls.Add(Estilo.Encabezado(Text, "Selecciona o haz doble clic en un campo para abrirlo directamente en el editor."));
+        Controls.Add(Estilo.Encabezado(Text, finalizar
+            ? "Después de finalizar, cada cambio exigirá un motivo de corrección. Haz doble clic en un campo para completarlo ahora."
+            : "Selecciona o haz doble clic en un campo para abrirlo directamente en el editor."));
         AcceptButton = continuar;
         CancelButton = cancelar;
         Shown += (_, _) => continuar.Focus();

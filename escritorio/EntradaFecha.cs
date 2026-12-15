@@ -31,13 +31,19 @@ internal sealed class EntradaFecha : FlowLayoutPanel
         set => fecha.Value = value;
     }
 
+    internal event EventHandler? ValueChanged;
+
     internal EntradaFecha()
     {
         AutoSize = true;
         WrapContents = false;
         Controls.AddRange([fecha, periodo]);
         periodo.Items.AddRange(["AM", "PM"]);
-        fecha.ValueChanged += (_, _) => ActualizarPeriodo();
+        fecha.ValueChanged += (_, _) =>
+        {
+            ActualizarPeriodo();
+            ValueChanged?.Invoke(this, EventArgs.Empty);
+        };
         periodo.SelectedIndexChanged += (_, _) => CambiarPeriodo();
         ActualizarPeriodo();
     }

@@ -71,6 +71,21 @@ internal static class Clinica
             campos[clave] = NormalizarIdentificador(valor, etiqueta, longitud);
     }
 
+    internal static readonly TimeSpan MargenFechaFutura = TimeSpan.FromMinutes(10);
+    internal static readonly TimeSpan DiferenciaFechaInusual = TimeSpan.FromHours(24);
+
+    /// <summary>Rechaza una fecha de atención futura y avisa si se aleja más de 24 h de la hora
+    /// actual del hospital. Una fecha que no cambió respecto a la versión guardada no se revisa.</summary>
+    internal static string? RevisarFecha(DateTime fecha, DateTime? guardada, DateTime ahora)
+    {
+        if (guardada == fecha) return null;
+        if (fecha > ahora + MargenFechaFutura)
+            throw new ArgumentException("La fecha de atención no puede ser posterior a la hora actual del hospital.");
+        return ahora - fecha > DiferenciaFechaInusual
+            ? $"La fecha de atención ({FechaPresentada(fecha)}) tiene más de 24 horas. ¿Es correcta?"
+            : null;
+    }
+
     internal static (string Campo, string Mensaje)? DetallePendiente(IReadOnlyDictionary<string, string> campos)
     {
         if (campos.GetValueOrDefault("alergias") is "Sí" or "Si" && string.IsNullOrWhiteSpace(campos.GetValueOrDefault("detalle_alergias")))

@@ -97,12 +97,8 @@ internal sealed partial class Editor
         return (completos, total, error);
     }
 
-    private bool Aplica(string clave) => clave switch
-    {
-        "lugar" => selecciones.TryGetValue("previas", out var previas) && previas.Valor == "Sí",
-        "detalle_alergias" => selecciones.TryGetValue("alergias", out var alergias) && alergias.Valor == "Sí",
-        _ => true
-    };
+    private bool Aplica(string clave) =>
+        Perfiles.Aplica(clave, otra => selecciones.TryGetValue(otra, out var seleccion) ? seleccion.Valor : "");
 
     /// <summary>Resalta el campo que impide guardar hasta que se vuelva a editar.</summary>
     private static void MarcarError(TextBox campo)

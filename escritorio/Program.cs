@@ -212,6 +212,7 @@ internal sealed partial class Historias : Form
     private readonly Button abrir = Estilo.Boton("Abrir historia", Estilo.Principal);
     private readonly Button exportar = Estilo.Boton("Exportar PDF");
     private readonly Button imprimir = Estilo.Boton("Imprimir");
+    private readonly Button indicaciones = Estilo.Boton("Indicaciones");
     private readonly Button retirar = Estilo.BotonPeligro("Eliminar del listado");
     private readonly TextBox buscar = new() { PlaceholderText = "Nombre, cédula o NSS  (Ctrl+F)", Width = 240 };
     private List<Atencion> atenciones = [];
@@ -256,6 +257,7 @@ internal sealed partial class Historias : Form
         abrir.Click += (_, _) => AbrirSeleccion();
         imprimir.Click += (_, _) => { if (Seleccion?.Atencion is { } a) Imprimir(a); };
         exportar.Click += (_, _) => { if (Seleccion?.Atencion is { } a) Exportar(a); };
+        indicaciones.Click += (_, _) => { if (Seleccion?.Atencion is { } a) ExportarIndicaciones(a); };
         ConfigurarLista();
         PrepararMenuHistoria();
         lista.CellDoubleClick += (_, evento) => { if (evento.RowIndex >= 0) AbrirSeleccion(); };
@@ -323,6 +325,7 @@ internal sealed partial class Historias : Form
         abrir.Enabled = individual && PuedeAbrir(fila);
         exportar.Enabled = individual && fila?.Atencion is not null;
         imprimir.Enabled = individual && fila?.Atencion?.Finalizada == true;
+        indicaciones.Enabled = individual && fila?.Atencion?.Finalizada == true;
         imprimir.Text = fila?.Impresion == EstadoTrabajoImpresion.Error ? "Reintentar impresión" : "Imprimir";
         retirar.Enabled = fila is not null;
         ActualizarResumenSeleccion(fila, lista.SelectedRows.Count);
@@ -453,6 +456,26 @@ internal sealed partial class Historias : Form
             .Split(' ', StringSplitOptions.RemoveEmptyEntries));
         if (paciente.Length > 60) paciente = paciente[..60];
         return $"{atencion.Fecha:yyyy-MM-dd}_{(paciente.Length > 0 ? paciente : "Paciente")}_Historia-{atencion.Id}.pdf";
+    }
+
+    /// <summary>Guarda y abre la hoja de indicaciones para entregar a la paciente al alta.</summary>
+    private void ExportarIndicaciones(Atencion atencion)
+    {
+        using var selector = new SaveFileDialog
+        {
+            Filter = "Documento PDF (*.pdf)|*.pdf",
+            FileName = NombrePdf(atencion).Replace("_Historia-", "_Indicaciones-", StringComparison.Ordinal)
+        };
+        if (selector.ShowDialog(this) != DialogResult.OK) return;
+        try
+        {
+            Informe.ExportarIndicaciones(atencion, selector.FileName);
+            Process.Start(new ProcessStartInfo(selector.FileName) { UseShellExecute = true });
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            MessageBox.Show(this, "Comprueba que la carpeta permita escribir y que Windows tenga un visor PDF asociado.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
     }
 
     private void Exportar(Atencion atencion)

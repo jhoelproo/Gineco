@@ -56,7 +56,7 @@ internal sealed partial class Editor
         var barra = new FlowLayoutPanel { AutoSize = true, WrapContents = true, MaximumSize = new Size(430, 0), Margin = Padding.Empty };
         var buscar = Estilo.Boton("Buscar afiliada");
         buscar.Click += (_, _) => ConsultarAfiliada(vistaPrevia: false);
-        ayudas.SetToolTip(buscar, "Autocompletar datos identificativos a partir de la cédula o el NSS");
+        ayudas.SetToolTip(buscar, "Autocompletar los datos a partir de la cédula, el NSS o el nombre de la paciente");
         var anteriores = Estilo.Boton("Historias anteriores");
         anteriores.Click += (_, _) => ConsultarAfiliada(vistaPrevia: true);
         ayudas.SetToolTip(anteriores, "Consultar visitas anteriores y compararlas con la atención actual");
@@ -81,6 +81,11 @@ internal sealed partial class Editor
         try
         {
             var ids = Identificadores.Leer(campos["cedula"].Text, campos["nss"].Text);
+            if (ids.Vacio && !silenciosa)
+            {
+                ConsultarPorNombre(vistaPrevia);
+                return;
+            }
             var resultado = archivo.BuscarAfiliada(usuario, ids);
             if (resultado.Conflicto)
             {
@@ -93,7 +98,7 @@ internal sealed partial class Editor
             else if (resultado.Ultima is not null)
                 AutocompletarAfiliada(resultado);
             else if (!silenciosa)
-                MostrarAviso(ids.Vacio ? "Escribe la cédula o el NSS." : "No se encontraron datos para esos identificadores.");
+                MostrarAviso("No se encontraron datos para esos identificadores.");
         }
         catch (ArgumentException error)
         {
@@ -103,6 +108,41 @@ internal sealed partial class Editor
         {
             MostrarAviso("No se pudo consultar el historial de la afiliada.");
         }
+    }
+
+    /// <summary>Sin cédula ni NSS, busca por el nombre escrito y pide elegir la paciente de una lista,
+    /// porque un nombre puede repetirse entre pacientes distintas.</summary>
+    private void ConsultarPorNombre(bool vistaPrevia)
+    {
+        string nombre = campos["nombre"].Text.Trim();
+        if (BusquedaPorNombre.Palabras(nombre).Sum(palabra => palabra.Length) < BusquedaPorNombre.MinimoCaracteres)
+        {
+            MostrarAviso("Escribe la cédula, el NSS o al menos tres letras del nombre de la paciente.");
+            campos["nombre"].Focus();
+            return;
+        }
+        var candidatas = archivo.BuscarAfiliadasPorNombre(usuario, nombre)
+            .Select(candidata => candidata with { Historias = candidata.Historias.Where(historia => historia.Id != anterior?.Id).ToList() })
+            .Where(candidata => candidata.Historias.Count > 0).ToList();
+        if (candidatas.Count == 0)
+        {
+            MostrarAviso("No se encontraron pacientes con ese nombre. Escribe la cédula o el NSS si los tienes.");
+            return;
+        }
+        if ((ElegirAfiliada ?? EleccionPredeterminada)(this, candidatas) is not { } elegida) return;
+        var resultado = new ResultadoAfiliada(elegida.Historias);
+        if (vistaPrevia)
+        {
+            AbrirHistoriasAnteriores(resultado);
+            return;
+        }
+        actualizandoAfiliada = true;
+        try { campos["nombre"].Text = elegida.Nombre; }
+        finally { actualizandoAfiliada = false; }
+        AutocompletarAfiliada(resultado);
+        aviso.ForeColor = Estilo.Guardar;
+        aviso.Text = $"Datos de {elegida.Nombre} completados desde su visita del {elegida.UltimaVisita:dd/MM/yyyy}. Revisa que correspondan a la paciente.";
+        aviso.Visible = true;
     }
 
     private void AbrirHistoriasAnteriores(ResultadoAfiliada resultado)

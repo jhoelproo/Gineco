@@ -161,6 +161,12 @@ internal sealed partial class Archivo : IDisposable
         return Afiliadas.Buscar(Listar(usuario), ids);
     }
 
+    internal List<CandidataAfiliada> BuscarAfiliadasPorNombre(Medico usuario, string texto)
+    {
+        if (usuario.Administrador) ExigirAdministrador(usuario);
+        return BusquedaPorNombre.Buscar(Listar(usuario), texto);
+    }
+
     internal long Guardar(Medico autor, Atencion actual, Atencion? anterior, string motivo)
     {
         actual = actual with { Perfil = actual.Perfil ?? anterior?.Perfil };

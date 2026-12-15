@@ -22,6 +22,7 @@ internal sealed partial class Historias
         AgregarOpcionDeHistoria(abrir);
         AgregarOpcionDeHistoria(imprimir);
         AgregarOpcionDeHistoria(exportar);
+        AgregarOpcionDeHistoria(indicaciones);
         menuHistoria.Items.Add(new ToolStripSeparator());
         AgregarOpcionDeHistoria(retirar);
         lista.MultiSelect = usuario.Administrador;

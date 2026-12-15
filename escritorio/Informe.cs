@@ -21,6 +21,93 @@ internal static class Informe
         renderizador.PdfDocument.Save(ruta);
     }
 
+    private static Section NuevaPagina(Document documento)
+    {
+        var pagina = documento.AddSection();
+        pagina.PageSetup.PageFormat = PageFormat.Letter;
+        pagina.PageSetup.TopMargin = Unit.FromCentimeter(3.4);
+        pagina.PageSetup.HeaderDistance = Unit.FromCentimeter(0.8);
+        pagina.PageSetup.LeftMargin = MargenHorizontal;
+        pagina.PageSetup.RightMargin = MargenHorizontal;
+        pagina.PageSetup.BottomMargin = Unit.FromCentimeter(1.5);
+        AgregarEncabezado(pagina);
+        return pagina;
+    }
+
+    internal static void ExportarIndicaciones(Atencion atencion, string ruta)
+    {
+        var renderizador = new PdfDocumentRenderer { Document = CrearIndicaciones(atencion) };
+        renderizador.RenderDocument();
+        renderizador.PdfDocument.Save(ruta);
+    }
+
+    /// <summary>Hoja para entregar a la paciente al alta: diagnóstico, indicaciones del médico y
+    /// signos de alarma de su perfil, en letra más grande que la historia.</summary>
+    internal static Document CrearIndicaciones(Atencion atencion)
+    {
+        var documento = new Document();
+        documento.Info.Title = "Indicaciones para la paciente";
+        documento.Styles[StyleNames.Normal]!.Font.Name = "Arial";
+        documento.Styles[StyleNames.Normal]!.Font.Size = Unit.FromPoint(11);
+        var pagina = NuevaPagina(documento);
+        var titulo = pagina.AddParagraph("INDICACIONES PARA LA PACIENTE");
+        titulo.Format.Font.Size = Unit.FromPoint(16);
+        titulo.Format.Font.Bold = true;
+        titulo.Format.Font.Color = Azul;
+        var servicio = pagina.AddParagraph($"GINECOLOGÍA Y OBSTETRICIA · ATENCIÓN {Clinica.FechaPresentada(atencion.Fecha)}");
+        servicio.Format.Font.Bold = true;
+        servicio.Format.Font.Color = AzulClinico;
+        servicio.Format.SpaceAfter = Unit.FromPoint(6);
+        var paciente = CrearCuerpo(pagina);
+        AgregarValor(paciente, "Paciente", atencion.Nombre.ToUpperInvariant(), destacado: true);
+        string? gestacion = Obstetricia.EsEmbarazada(atencion)
+            ? Obstetricia.Resumen(atencion.Valor("fum"), atencion.Fecha, embarazada: true) : null;
+        if (gestacion is not null)
+        {
+            paciente.AddLineBreak();
+            paciente.AddText(gestacion.ToUpperInvariant());
+        }
+        AgregarSeccion(pagina, "Diagnóstico");
+        AgregarTextoClinico(CrearCuerpo(pagina), atencion.Valor("diagnosticos").ToUpperInvariant(), destacado: true);
+        AgregarSeccion(pagina, "Indicaciones de su médico");
+        var indicaciones = CrearCuerpo(pagina);
+        if (atencion.Valor("indicaciones").Trim().Length == 0) indicaciones.AddText("Siga las indicaciones verbales de su médico.");
+        else AgregarTextoClinico(indicaciones, atencion.Valor("indicaciones").ToUpperInvariant(), destacado: false);
+        AgregarSeccion(pagina, "Vuelva de inmediato a la emergencia si presenta", destacada: true);
+        var alarma = CrearCuerpo(pagina);
+        var signos = SignosDeAlarma.Para(atencion);
+        for (int indice = 0; indice < signos.Length; indice++)
+        {
+            if (indice > 0) alarma.AddLineBreak();
+            alarma.AddText("•  " + signos[indice]);
+        }
+        var firma = pagina.AddParagraph();
+        firma.Format.SpaceBefore = Unit.FromPoint(28);
+        firma.AddText("______________________________");
+        firma.AddLineBreak();
+        firma.AddFormattedText(atencion.Responsable.Nombre.ToUpperInvariant(), TextFormat.Bold);
+        firma.AddLineBreak();
+        firma.AddText($"Exequátur {atencion.Responsable.MatriculaVisible.ToUpperInvariant()}");
+        return documento;
+    }
+
+    /// <summary>Añade una fila con FUM, edad gestacional, fórmula obstétrica y grupo sanguíneo al
+    /// bloque de antecedentes, para que una historia breve siga cabiendo en una página.</summary>
+    private static void AgregarObstetricia(Paragraph contenido, Atencion atencion)
+    {
+        if (!Obstetricia.Claves.Any(clave => atencion.Valor(clave).Trim().Length > 0)) return;
+        contenido.AddLineBreak();
+        string fum = atencion.Valor("fum").Trim();
+        AgregarValor(contenido, "FUM", fum.ToUpperInvariant());
+        if (Obstetricia.Resumen(fum, atencion.Fecha, Obstetricia.EsEmbarazada(atencion)) is { } resumen)
+            contenido.AddText($" ({resumen.ToUpperInvariant()})");
+        string formula = Obstetricia.Formula(atencion.Campos);
+        contenido.AddText("    \u00a0    ");
+        AgregarValor(contenido, "Fórmula obstétrica", formula);
+        contenido.AddText("    \u00a0    ");
+        AgregarValor(contenido, "Grupo y Rh", atencion.Valor("grupo_rh").ToUpperInvariant());
+    }
+
     internal static Document CrearDocumento(Atencion atencion)
     {
         var documento = new Document();
@@ -51,8 +138,9 @@ internal static class Informe
         AgregarBloque(pagina, atencion, "Pruebas y hallazgos", ["pruebas"], ["hallazgos"], ["sonografias"]);
         AgregarSeccion(pagina, "Diagnósticos", destacada: true);
         AgregarTextoClinico(CrearCuerpo(pagina), atencion.Valor("diagnosticos").ToUpperInvariant(), destacado: true);
-        AgregarBloque(pagina, atencion, "Manejo en emergencia y disposición",
-            ["manejo"], ["estatus"]);
+        string[][] manejo = atencion.Valor("indicaciones").Trim().Length > 0
+            ? [["manejo"], ["estatus", "indicaciones"]] : [["manejo"], ["estatus"]];
+        AgregarBloque(pagina, atencion, "Manejo en emergencia y disposición", manejo);
         AgregarBloque(pagina, atencion, "Origen de la enfermedad", ["origen"]);
         AgregarFirmas(pagina, atencion);
 
@@ -69,7 +157,8 @@ internal static class Informe
         };
         var filas = new List<string[]> { new[] { "antecedentes" }, new[] { "previas", "lugar" }, new[] { "medicamentos", "alergias" } };
         if (alergias.Respuesta == "Sí") filas.Add(["detalle_alergias"]);
-        AgregarBloque(pagina, atencion with { Campos = datos }, "Antecedentes, medicamentos y alergias", filas.ToArray());
+        var contenido = AgregarBloque(pagina, atencion with { Campos = datos }, "Antecedentes, medicamentos y alergias", filas.ToArray());
+        AgregarObstetricia(contenido, atencion);
     }
 
     private static void AgregarEncabezado(Section pagina)
@@ -118,7 +207,7 @@ internal static class Informe
     private static readonly Dictionary<string, string> Etiquetas = Clinica.Secciones.Values
         .SelectMany(seccion => seccion).ToDictionary(campo => campo.Key, campo => campo.Value);
 
-    private static void AgregarBloque(Section pagina, Atencion atencion, string titulo, params string[][] filas)
+    private static Paragraph AgregarBloque(Section pagina, Atencion atencion, string titulo, params string[][] filas)
     {
         AgregarSeccion(pagina, titulo);
         var contenido = CrearCuerpo(pagina);
@@ -127,6 +216,7 @@ internal static class Informe
             if (contenido.Elements.Count > 0) contenido.AddLineBreak();
             AgregarFila(contenido, atencion, fila);
         }
+        return contenido;
     }
 
     private static void AgregarSeccion(Section pagina, string texto, bool destacada = false)
@@ -164,7 +254,7 @@ internal static class Informe
         bordes.DistanceFromTop = Unit.FromPoint(3);
         bordes.DistanceFromBottom = Unit.FromPoint(3);
         fila.Format.LineSpacingRule = LineSpacingRule.AtLeast;
-        fila.Format.LineSpacing = Unit.FromPoint(13);
+        fila.Format.LineSpacing = Unit.FromPoint(12);
         return fila;
     }
 

@@ -20,6 +20,14 @@
     "alergias": "Alergias",
     "detalle_alergias": "Especificación de alergias"
   },
+  "Antecedentes gineco-obstétricos": {
+    "fum": "FUM (fecha de última menstruación)",
+    "gestas": "Gestas",
+    "partos": "Partos",
+    "cesareas": "Cesáreas",
+    "abortos": "Abortos",
+    "grupo_rh": "Grupo sanguíneo y Rh"
+  },
   "Hallazgos positivos al examen físico": {
     "abdomen": "Abdomen",
     "especuloscopia": "Especuloscopia",
@@ -43,6 +51,9 @@
   },
   "Manejo y medicación en emergencia": {
     "manejo": "Manejo y medicación administrada"
+  },
+  "Indicaciones para la paciente": {
+    "indicaciones": "Indicaciones al alta"
   },
   "Estatus del paciente": {
     "estatus": "Estatus del paciente"

@@ -39,9 +39,21 @@ Gineco corrige automáticamente faltas claras de palabras en los campos narrativ
 
 En **Configuración → Sugerencias de medicamentos**, el administrador revisa textos de medicación de historias finalizadas y puede aprobarlos o retirarlos por perfil. Antes de aprobar, revisa que el diagnóstico y el texto se puedan reutilizar y que no incluyan datos de una paciente. El editor muestra los textos aprobados para el perfil aplicado y una coincidencia del diagnóstico completo, ignorando mayúsculas y diferencias de espacios. El médico revisa el texto y pulsa **Añadir sugerencia** para incorporarlo a su nota editable.
 
-En **Datos de la paciente**, escribe una cédula o NSS completo y sal del campo o pulsa **Buscar afiliada**. Gineco completa los datos identificativos vacíos a partir de las historias que el usuario puede consultar. La edad y los datos de la atención actual se escriben para esa visita. Si hay identificadores incompatibles, se muestra un aviso. Desde **Historias anteriores**, selecciona una visita y pulsa **Comparar con la historia actual** para ver las dos versiones en paralelo.
+En **Datos de la paciente**, escribe una cédula o NSS completo y sal del campo o pulsa **Buscar afiliada**. Gineco completa los datos identificativos vacíos a partir de las historias que el usuario puede consultar. La edad y los datos de la atención actual se escriben para esa visita. Si hay identificadores incompatibles, se muestra un aviso. Si la paciente no trae cédula ni NSS, escribe al menos tres letras de su nombre y pulsa **Buscar afiliada**: Gineco muestra las pacientes que coinciden, con su cédula, NSS y última visita, para que elijas la correcta. Desde **Historias anteriores**, selecciona una visita y pulsa **Comparar con la historia actual** para ver las dos versiones en paralelo.
+
+Al pulsar **Finalizar**, si quedan campos vacíos o valores predeterminados sin revisar, Gineco los muestra antes de cerrar la atención. Haz doble clic en uno para ir a él o pulsa **Finalizar de todos modos**. La fecha de atención no puede ser posterior a la hora actual, y si tiene más de 24 horas Gineco pide confirmarla.
 
 La última respuesta explícita de alergias de la afiliada aparece con la fecha como referencia. El médico decide qué marcar en la atención actual. **Sí** abre el detalle y **No** lo oculta. Los signos vitales y la sección de pruebas, incluidos hallazgos y sonografías, se llenan en cada atención.
+
+## Datos obstétricos, alertas e indicaciones
+
+En **Consulta y antecedentes**, el grupo **Antecedentes gineco-obstétricos** recoge la FUM (dd/mm/aaaa, o «NO RECUERDA»), las gestas, partos, cesáreas y abortos, y el grupo sanguíneo con su Rh. Con el perfil **Paciente embarazada**, Gineco calcula la edad gestacional por FUM y la fecha probable de parto (FUM + 280 días) y avisa si supera las 42 semanas. Sin ese perfil muestra solo los días de amenorrea. La FUM no puede ser posterior a la atención ni tener más de dos años, y partos, cesáreas y abortos juntos no pueden superar las gestas. El PDF imprime estos datos al final de los antecedentes.
+
+En **Signos vitales** aparecen alertas clínicas orientativas: TA de 140/90 o más en embarazada, TA de 160/110 o más, hipotensión, índice de choque (FC/TAS) de 0.9 o más, fiebre con o sin taquicardia, SpO₂ menor de 95 % y FR mayor de 24. No bloquean el guardado y también se muestran en la revisión antes de finalizar.
+
+En **Manejo de medicamentos**, el campo **Indicaciones al alta** recoge la medicación en casa, los cuidados y la cita de seguimiento. El administrador puede definir un texto predeterminado por perfil. En la bandeja, **Indicaciones** guarda y abre una hoja para la paciente con el diagnóstico, esas indicaciones y los signos de alarma de su perfil.
+
+En **Configuración → Perfiles y aprendizaje**, **Analizar historias…** genera un informe anónimo (Markdown) de lo que se escribe en las historias del puesto: campos completados, datos obstétricos escritos en texto libre, alertas y textos frecuentes por campo, separados entre embarazadas y no embarazadas. No incluye nombres, cédulas, NSS, teléfonos ni direcciones, y un texto solo aparece si se escribió en historias de al menos tres pacientes distintas.
 
 ## Seguridad del puesto y respaldos
 

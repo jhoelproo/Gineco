@@ -20,10 +20,22 @@ internal static class Perfiles
         .ToDictionary(campo => campo.Key, campo => campo.Value);
 
     internal static bool EsPredeterminadoEditable(string clave) =>
-        clave is not ("manejo" or "pruebas" or "hallazgos" or "sonografias") && SignoVital.Buscar(clave) is null;
+        clave is not ("manejo" or "pruebas" or "hallazgos" or "sonografias") && SignoVital.Buscar(clave) is null &&
+        !Obstetricia.EsClave(clave);
 
     internal static bool EsTextoLibre(string clave) =>
-        clave is not ("previas" or "estatus" or "origen" or "alergias") && SignoVital.Buscar(clave) is null;
+        clave is not ("previas" or "estatus" or "origen" or "alergias") && SignoVital.Buscar(clave) is null &&
+        !Obstetricia.EsClave(clave);
+
+    /// <summary>Indica si un campo se espera en la historia según las respuestas que lo condicionan.
+    /// El editor y la revisión usan la misma regla.</summary>
+    internal static bool Aplica(string clave, Func<string, string> valor) => clave switch
+    {
+        "lugar" => valor("previas") == "Sí",
+        "detalle_alergias" => valor("alergias") == "Sí",
+        "indicaciones" => valor("estatus").StartsWith("Alta", StringComparison.OrdinalIgnoreCase),
+        _ => true
+    };
 
     internal static PerfilAplicado Aplicar(PerfilClinico perfil, Dictionary<string, string> datos, PerfilAplicado? previo)
     {
@@ -49,13 +61,16 @@ internal static class Perfiles
             avisos.Add(new("Perfil de la paciente pendiente de selección", "", [new("perfilHistoria", "Elegir perfil")]));
         foreach (var (seccion, campos) in Clinica.Secciones)
         {
-            var vacios = campos.Where(campo => campo.Key != "lugar" || atencion.Valor("previas") == OpcionesClinicas.No)
-                .Where(campo => campo.Key != "detalle_alergias" || atencion.Valor("alergias") == "Sí")
+            var vacios = campos.Where(campo => Aplica(campo.Key, atencion.Valor))
                 .Where(campo => string.IsNullOrWhiteSpace(atencion.Valor(campo.Key))).ToArray();
             if (vacios.Length > 0) avisos.Add(new(seccion, "sin completar", vacios));
             var intactos = campos.Where(campo => EsPredeterminado(atencion, campo.Key)).ToArray();
             if (intactos.Length > 0) avisos.Add(new(seccion, "predeterminados sin cambios", intactos));
         }
+        var alertas = AlertasClinicas.Evaluar(atencion.Campos, Obstetricia.EsEmbarazada(atencion));
+        if (alertas.Count > 0)
+            avisos.Insert(0, new("Alertas clínicas orientativas", "revisar",
+                alertas.Select(alerta => new KeyValuePair<string, string>(alerta.Campo, alerta.Mensaje)).ToArray()));
         return avisos;
     }
 

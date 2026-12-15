@@ -156,6 +156,8 @@ internal sealed class EntradaVital : FlowLayoutPanel
 
     private bool FormatoValido(string valor) => Regex.IsMatch(valor, PatronFormato);
 
+    internal string TextoActual => Texto();
+
     internal EdicionVital CapturarEdicion() => new(primera.Text, segunda?.Text);
 
     internal void RestaurarEdicion(EdicionVital valores)
