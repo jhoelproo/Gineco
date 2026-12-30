@@ -240,7 +240,8 @@ internal sealed partial class Historias
     {
         var preparada = archivo.PrepararExportacion(historia);
         using var revision = new RevisionExportacion(preparada, imprimir: true);
-        var respuesta = revision.ShowDialog(this);
+        DialogResult respuesta;
+        using (EnfocarSeleccion()) respuesta = revision.ShowDialog(this);
         if (respuesta == DialogResult.Retry) Editar(historia, revision.CampoParaRevisar);
         if (respuesta != DialogResult.OK) return;
         var configurada = impresora ?? new PrinterSettings();

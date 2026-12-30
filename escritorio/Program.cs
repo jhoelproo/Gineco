@@ -350,13 +350,29 @@ internal sealed partial class Historias : Form
             if (enlace is not null) await MostrarEdicionEnOtroPuesto(remota.Id);
             return;
         }
+        if (!abriendoEditor) origenDelTitulo = NombreEnPantalla();
         await AbrirEditor(() => fila.Atencion ?? archivo.AbrirDerivacion(fila.Admision!.Id, usuario), fila.Clave, fila.Admision?.Id);
     }
+
+    /// <summary>Lugar que ocupa en la pantalla el nombre de la paciente elegida, si su fila está a la vista.</summary>
+    private Rectangle? NombreEnPantalla()
+    {
+        if (lista.SelectedRows.Count != 1) return null;
+        var celda = lista.GetCellDisplayRectangle(0, lista.SelectedRows[0].Index, true);
+        return celda.Width <= 0 || celda.Height <= 0 ? null : lista.RectangleToScreen(celda);
+    }
+
+    /// <summary>Atenúa la bandeja y deja nítidas solo las filas sobre las que se pregunta.</summary>
+    private Enfoque EnfocarSeleccion() => new(this, lista.SelectedRows.Cast<DataGridViewRow>()
+        .Select(fila => lista.GetRowDisplayRectangle(fila.Index, true))
+        .Where(zona => zona.Width > 0 && zona.Height > 0)
+        .Select(lista.RectangleToScreen));
 
     private void RetirarSeleccion()
     {
         var filas = FilasSeleccionadas();
         if (filas.Length == 0) return;
+        using var foco = EnfocarSeleccion();
         string objetivo = filas.Length == 1 ? filas[0].Nombre : $"las {filas.Length} atenciones seleccionadas";
         if (MessageBox.Show(this, $"¿Retirar {objetivo} del listado? Se conservará el historial clínico.",
             "Eliminar del listado", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
@@ -492,7 +508,8 @@ internal sealed partial class Historias : Form
         if (preparada.Revisiones.Count > 0 || preparada.Correcciones.Count > 0)
         {
             using var revision = new RevisionExportacion(preparada);
-            var respuesta = revision.ShowDialog(this);
+            DialogResult respuesta;
+            using (EnfocarSeleccion()) respuesta = revision.ShowDialog(this);
             if (respuesta == DialogResult.Retry) Editar(atencion, revision.CampoParaRevisar);
             if (respuesta != DialogResult.OK) return;
         }

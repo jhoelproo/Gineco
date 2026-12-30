@@ -223,6 +223,21 @@ internal static class Estilo
         typeof(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
             ?.SetValue(control, true);
 
+    /// <summary>Aplica un cambio que afecta a muchos controles anidados y recalcula la distribución una
+    /// sola vez, de dentro hacia fuera, en vez de repetirla por cada control.</summary>
+    internal static void DistribuirUnaVez(Control raiz, Action cambio)
+    {
+        var contenedores = new List<Control> { raiz };
+        for (int i = 0; i < contenedores.Count; i++)
+            contenedores.AddRange(contenedores[i].Controls.Cast<Control>().Where(hijo => hijo.HasChildren));
+        foreach (var contenedor in contenedores) contenedor.SuspendLayout();
+        try { cambio(); }
+        finally
+        {
+            for (int i = contenedores.Count - 1; i >= 0; i--) contenedores[i].ResumeLayout();
+        }
+    }
+
     internal static void AvisoMayusculas(Control panel, params Control[] camposClave)
     {
         var aviso = Texto("Bloq Mayús está activado.", 9, true);

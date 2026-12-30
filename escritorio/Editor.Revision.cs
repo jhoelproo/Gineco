@@ -36,8 +36,7 @@ internal sealed partial class Editor
     /// <summary>Devuelve falso si el médico prefiere volver a revisar antes de guardar.</summary>
     private bool ConfirmarAntesDeGuardar(Atencion actual, bool finalizada)
     {
-        if (Clinica.RevisarFecha(actual.Fecha, anterior?.Fecha, Clinica.HoraHospital()) is { } aviso &&
-            !(Confirmar ?? ConfirmacionPredeterminada)(this, aviso))
+        if (Clinica.RevisarFecha(actual.Fecha, anterior?.Fecha, Clinica.HoraHospital()) is { } aviso && !ConfirmarFecha(aviso))
         {
             EnfocarFecha();
             return false;
@@ -45,10 +44,18 @@ internal sealed partial class Editor
         if (!finalizada || anterior?.Finalizada == true) return true;
         var revisiones = Perfiles.Revisiones(actual);
         if (revisiones.Count == 0) return true;
-        var respuesta = (RevisarFinalizacion ?? RevisionPredeterminada)(this, new(actual, revisiones, []), imprimirAlFinalizar);
+        RespuestaRevision respuesta;
+        using (EnfocarPaciente())
+            respuesta = (RevisarFinalizacion ?? RevisionPredeterminada)(this, new(actual, revisiones, []), imprimirAlFinalizar);
         if (respuesta.Continuar) return true;
         if (respuesta.Campo is { } campo) EnfocarCampo(campo);
         return false;
+    }
+
+    private bool ConfirmarFecha(string aviso)
+    {
+        using var foco = EnfocarPaciente();
+        return (Confirmar ?? ConfirmacionPredeterminada)(this, aviso);
     }
 
     private void EnfocarFecha()

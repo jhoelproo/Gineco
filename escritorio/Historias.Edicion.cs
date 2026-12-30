@@ -6,6 +6,7 @@ namespace Gineco;
 internal sealed partial class Historias
 {
     private bool abriendoEditor;
+    private Rectangle? origenDelTitulo;
     private readonly Action<string>? avisarEdicion;
 
     private async Task AbrirEditor(Func<Atencion?> preparar, string clave, Guid? derivacion, string? revisarCampo = null)
@@ -35,6 +36,7 @@ internal sealed partial class Historias
         {
             await LiberarReserva(clave, derivacion, llave);
             abriendoEditor = false;
+            origenDelTitulo = null;
             if (!IsDisposed) Recargar();
         }
         ImprimirAlCerrar(imprimirAlCerrar);
@@ -58,6 +60,7 @@ internal sealed partial class Historias
         using var editor = new Editor(archivo, usuario, atencion, imprimirAlFinalizar: true);
         bool consultaRemota = derivacion.HasValue && enlace is not null;
         if (consultaRemota && !reservaRemota) editor.AvisarEdicion("No se pudo verificar si otro puesto está editando esta atención.");
+        if (origenDelTitulo is { } origen) editor.TraerTitulo(origen);
         if (revisarCampo is not null) editor.Shown += (_, _) => editor.EnfocarCampo(revisarCampo);
         using var renovar = new System.Windows.Forms.Timer { Interval = 25_000 };
         Task latido = Task.CompletedTask;

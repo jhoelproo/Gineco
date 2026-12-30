@@ -61,6 +61,9 @@ internal sealed partial class Editor : Form
     private const int MargenAlturaNavegacion = 30;
     private FlowLayoutPanel? barraAccionesPie;
     private TableLayoutPanel? barraPie;
+    private Panel? zonaDeSecciones;
+    private readonly Fundido fundido = new();
+    private readonly Lupa lupa;
 
     internal long HistoriaGuardada { get; private set; }
     internal bool SolicitaImpresion { get; private set; }
@@ -75,6 +78,7 @@ internal sealed partial class Editor : Form
         this.usuario = usuario;
         this.anterior = anterior;
         perfilAplicado = anterior?.Perfil;
+        lupa = new Lupa(navegacion);
         valoresIniciales = new Dictionary<string, string>(anterior?.Campos ?? []);
         if (anterior is null) valoresIniciales["origen"] = OpcionesClinicas.Maternidad;
         perfil.Items.AddRange(archivo.LeerPerfiles().ToArray());
@@ -107,6 +111,8 @@ internal sealed partial class Editor : Form
         RefrescarAvance();
         navegacion.SelectedIndex = 0;
         cuerpo.SizeChanged += (_, _) => AjustarNavegacion(cuerpo, lateral);
+        zonaDeSecciones = cuerpo;
+        Disposed += (_, _) => fundido.Dispose();
         AjustarNavegacion(cuerpo, lateral);
         var rueda = new RuedaDeSeccion(this, () => paginas.FirstOrDefault(pagina => pagina.Visible));
         Application.AddMessageFilter(rueda);
@@ -193,7 +199,7 @@ internal sealed partial class Editor : Form
         progresoHistoria.Text = $"Progreso: {completos}/{total} ({porcentajeProgreso} %)" + (error ? " · Revisar !" : "");
         progresoHistoria.ForeColor = error ? Estilo.Peligro : porcentajeProgreso == 100 ? Estilo.Exito : Estilo.Secundario;
         barraProgresoVisual.Invalidate();
-        navegacion.Invalidate();
+        Lupa.Redibujar(navegacion, navegacion.ClientRectangle);
         ActualizarAyudasClinicas();
     }
 
@@ -211,7 +217,11 @@ internal sealed partial class Editor : Form
         navegacion.ItemHeight = 34;
         navegacion.Items.AddRange(Secciones);
         navegacion.DrawItem += DibujarSeccion;
-        navegacion.SelectedIndexChanged += (_, _) => MostrarSeccion();
+        navegacion.SelectedIndexChanged += (_, _) =>
+        {
+            if (zonaDeSecciones is null) MostrarSeccion();
+            else fundido.Cambiar(zonaDeSecciones, MostrarSeccion);
+        };
 
         var tarjetaAtajos = new Panel
         {
@@ -236,42 +246,72 @@ internal sealed partial class Editor : Form
 
     private void DibujarSeccion(object? remitente, DrawItemEventArgs evento)
     {
-        if (evento.Index < 0) return;
+        if (evento.Index < 0 || evento.Bounds.Width <= 0 || evento.Bounds.Height <= 0) return;
+        using var lienzo = BufferedGraphicsManager.Current.Allocate(evento.Graphics, evento.Bounds);
+        PintarSeccion(lienzo.Graphics, evento);
+        lienzo.Render();
+        evento.DrawFocusRectangle();
+    }
+
+    /// <summary>Tipo de letra de una sección con el aumento de la lupa, sin pasar del ancho disponible.</summary>
+    private Font LetraDeSeccion(int indice, string etiqueta, bool seleccionada, int ancho)
+    {
+        var normal = seleccionada ? Estilo.LetraFuerte : Estilo.Fuente(11);
+        float aumento = lupa.Aumento(indice);
+        if (aumento <= 0) return normal;
+        var ampliada = Estilo.Fuente(11 + aumento, seleccionada);
+        int medido = TextRenderer.MeasureText(etiqueta, ampliada).Width;
+        return medido <= ancho ? ampliada : Estilo.Fuente(Math.Max(11, MathF.Floor((11 + aumento) * ancho / medido * 4) / 4), seleccionada);
+    }
+
+    private void PintarSeccion(Graphics lienzo, DrawItemEventArgs evento)
+    {
         bool seleccionada = evento.State.HasFlag(DrawItemState.Selected);
         bool contrasteAlto = seleccionada && SystemInformation.HighContrast;
         using var fondo = new SolidBrush(contrasteAlto ? Estilo.Principal : seleccionada ? Estilo.Resalte : Estilo.Fondo);
-        evento.Graphics.FillRectangle(fondo, evento.Bounds);
+        lienzo.FillRectangle(fondo, evento.Bounds);
         if (seleccionada)
         {
             using var indicador = new SolidBrush(Estilo.Principal);
-            evento.Graphics.FillRectangle(indicador, evento.Bounds.X, evento.Bounds.Y, 3, evento.Bounds.Height);
+            lienzo.FillRectangle(indicador, evento.Bounds.X, evento.Bounds.Y, 3, evento.Bounds.Height);
         }
         var (marca, colorMarca) = MarcaDeSeccion(evento.Index);
         const int anchoMarca = 42;
         var texto = new Rectangle(evento.Bounds.X + 10, evento.Bounds.Y, evento.Bounds.Width - 18 - anchoMarca, evento.Bounds.Height);
         var color = contrasteAlto ? Estilo.EnPrincipal : Estilo.Tinta;
         string etiqueta = $"{evento.Index + 1}. {Secciones[evento.Index]}";
-        TextRenderer.DrawText(evento.Graphics, etiqueta, seleccionada ? Estilo.LetraFuerte : evento.Font, texto, color,
+        TextRenderer.DrawText(lienzo, etiqueta, LetraDeSeccion(evento.Index, etiqueta, seleccionada, texto.Width), texto, color,
             TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         var zonaMarca = new Rectangle(evento.Bounds.Right - anchoMarca - 6, evento.Bounds.Y + 6, anchoMarca, evento.Bounds.Height - 12);
         if (!contrasteAlto && marca.Length > 0)
         {
             Color fondoMarca = marca == "!" ? Estilo.FondoPeligro : marca == "✓" ? Estilo.FondoExito : Estilo.Papel;
             using var relleno = new SolidBrush(fondoMarca);
-            evento.Graphics.FillRectangle(relleno, zonaMarca);
+            lienzo.FillRectangle(relleno, zonaMarca);
         }
-        TextRenderer.DrawText(evento.Graphics, marca, Estilo.Fuente(9, true), zonaMarca, contrasteAlto ? Estilo.EnPrincipal : colorMarca,
+        TextRenderer.DrawText(lienzo, marca, Estilo.Fuente(9, true), zonaMarca, contrasteAlto ? Estilo.EnPrincipal : colorMarca,
             TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
-        evento.DrawFocusRectangle();
     }
+
+    /// <summary>Trae el nombre de la paciente desde su fila de la bandeja al abrir la historia.</summary>
+    internal void TraerTitulo(Rectangle origen) => ViajeDeTitulo.Preparar(this, paciente, origen);
+
+    /// <summary>Deja nítido solo el nombre de la paciente mientras se confirma algo sobre su historia.</summary>
+    private Enfoque EnfocarPaciente() => new(this, paciente.RectangleToScreen(new Rectangle(0, 0,
+        Math.Min(paciente.Width, paciente.PreferredWidth), paciente.Height)));
 
     private void MostrarSeccion()
     {
         int indice = navegacion.SelectedIndex;
         if (indice < 0) return;
         if (navegacionCompacta.SelectedIndex != indice) navegacionCompacta.SelectedIndex = indice;
-        foreach (var pagina in paginas) pagina.Visible = pagina == paginas[indice];
-        paginas[indice].BringToFront();
+        Estilo.DistribuirUnaVez(contenido, () =>
+        {
+            foreach (var pagina in paginas.Where(pagina => pagina != paginas[indice])) pagina.Visible = false;
+            paginas[indice].Bounds = contenido.DisplayRectangle;
+            paginas[indice].Visible = true;
+            paginas[indice].BringToFront();
+        });
         if (Secciones[indice] == "Manejo de medicamentos") sugerencias?.Actualizar();
         retroceder.Enabled = indice > 0;
         avanzar.Enabled = indice < paginas.Count - 1;
