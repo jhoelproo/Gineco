@@ -309,7 +309,8 @@ internal sealed partial class Historias
             ? $"Sin coincidencias en {filtros.Single(filtro => filtro.Estado == estadoSeleccionado).Nombre}"
             : TextoDeResultados(visibles.Count, consulta);
         bandejaVacia.Text = resumen;
-        bandejaVacia.Visible = visibles.Count == 0;
+        siguientePaso.Text = visibles.Count == 0 ? SiguientePaso(consulta, ampliar) : "";
+        zonaVacia.Visible = visibles.Count == 0;
         resultados.Text = visibles.Count == 0 ? "" : resumen;
         lista.Visible = visibles.Count > 0;
         RestaurarPosicion(visibles, posicion, primera);
@@ -337,6 +338,35 @@ internal sealed partial class Historias
             ? fila.Admision?.Id == d.Id : fila.Atencion?.Id == elegida.Atencion!.Id);
         if (indice >= 0) lista.CurrentCell = lista.Rows[indice].Cells[0];
         return indice >= 0;
+    }
+
+    /// <summary>Sin filas, la bandeja dice qué pasa y, debajo, qué se puede hacer.</summary>
+    private Control PrepararZonaVacia()
+    {
+        bandejaVacia.TextAlign = ContentAlignment.BottomCenter;
+        bandejaVacia.Font = Estilo.Fuente(14, true);
+        bandejaVacia.ForeColor = Estilo.Tinta;
+        bandejaVacia.Padding = new Padding(16, 0, 16, 4);
+        siguientePaso.Name = "siguientePaso";
+        siguientePaso.Dock = DockStyle.Bottom;
+        siguientePaso.TextAlign = ContentAlignment.TopCenter;
+        siguientePaso.Font = Estilo.Fuente(11);
+        siguientePaso.Padding = new Padding(16, 4, 16, 0);
+        zonaVacia.Controls.Add(bandejaVacia);
+        zonaVacia.Controls.Add(siguientePaso);
+        zonaVacia.SizeChanged += (_, _) => siguientePaso.Height = zonaVacia.ClientSize.Height / 2;
+        return zonaVacia;
+    }
+
+    private string SiguientePaso(string consulta, bool ampliar)
+    {
+        if (filasBandeja.Count == 0) return "Pulsa «Nueva historia» (Ctrl+N) para crear la primera.";
+        if (ampliar) return "Pulsa «Buscar en todas» para buscar también en los demás estados.";
+        if (Periodo != PeriodoBandeja.TodasLasFechas) return "Elige «Todas las fechas» para ver otros días.";
+        if (consulta.Length > 0) return "Revisa la escritura o prueba con la cédula o el NSS.";
+        return estadoSeleccionado == EstadoConsulta.Pendiente
+            ? "Las pacientes que envíe Admisión aparecerán aquí. Para atender a otra, pulsa «Nueva historia» (Ctrl+N)."
+            : "Elige otro estado arriba para ver más historias.";
     }
 
     private string TextoDeResultados(int cantidad, string consulta) => cantidad switch

@@ -32,6 +32,10 @@ internal sealed class Configuracion : Form
             AccessibleName = "Secciones de configuración"
         };
         pestanas.DrawItem += DibujarPestana;
+        var fundido = new Fundido();
+        pestanas.Deselecting += (_, _) => fundido.Preparar(pestanas);
+        pestanas.Selected += (_, _) => fundido.Revelar();
+        Disposed += (_, _) => fundido.Dispose();
         pestanas.TabPages.Add(PaginaPerfiles());
         pestanas.TabPages.Add(PaginaCorrecciones());
         pestanas.TabPages.Add(new TabPage("Sugerencias de medicamentos")

@@ -82,8 +82,9 @@ internal sealed partial class Editor
 
     private void DescartarBorrador()
     {
-        if (MessageBox.Show(this, "¿Descartar los cambios de este borrador?", "Descartar cambios",
-            MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        using (EnfocarPaciente())
+            if (MessageBox.Show(this, "¿Descartar los cambios de este borrador?", "Descartar cambios",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
         try
         {
             archivo.DescartarBorrador(usuario, anterior);

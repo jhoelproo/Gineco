@@ -122,3 +122,31 @@ El sistema tiene una base sólida: contraseñas con PBKDF2 (600 000 iteraciones)
 | Bandeja de historias | Píldoras de estado con soporte de fila seleccionada, marcador `—` en celdas vacías, botón `×` para limpiar búsqueda, columna `Fecha y hora` y `Cédula` sin truncamiento en ventana mínima y barra inferior de resumen de selección. | `Program.cs`, `Historias.Diseno.cs`, `Historias.Bandeja.cs`, `Historias.Admision.cs` |
 | Editor clínico | Píldora de estado + barra de **progreso global** en vivo (`Progreso: c/t (%)`), barra de perfil en tarjeta, numeración visual y tarjeta de **atajos de teclado** en la barra lateral, tarjetas en **Signos vitales** y **Afiliación**, y orden natural del pie (`Guardar borrador` siempre arriba al envolver). | `Editor.cs`, `Editor.Diseno.cs`, `Editor.Afiliada.cs`, `EntradaVital.cs`, `SugerenciasMedicacion.cs` |
 | Diálogos de revisión y administración | Tabla estructurada de diferencias (`Campo`, `Anterior`, `Actual`) en **Comparar atenciones**; diseño en 2 columnas por tarjetas en **Control de usuarios**; tarjetas diferenciadas en **Copias de seguridad**; panel informativo ampliado en **Corrección ortográfica** y resumen con insignias en **Revisar antes de exportar**. | `VistaHistorias.cs`, `ControlUsuarios.cs`, `VentanaRespaldos.cs`, `Configuracion.cs` |
+
+---
+
+## 7. Efectos de interfaz y reauditoría (31/12/2026)
+
+Los efectos orientan y no decoran: duran entre 120 y 260 ms, no reciben clics ni el foco y no retrasan la escritura. Se apagan solos si Windows tiene desactivados los efectos de animación, en alto contraste y por escritorio remoto.
+
+| Efecto | Dónde se aplica | Dónde no, y por qué | Archivos |
+|---|---|---|---|
+| Crossfade | Secciones del editor y pestañas de **Configuración** | Lista de pacientes: ver filas viejas sobre las nuevas podría llevar a abrir la historia equivocada | `Efectos.cs` (`Fundido`), `Editor.cs`, `Configuracion.cs` |
+| Shared element | El nombre de la paciente viaja de su fila al título del editor | Historias nuevas: no tienen una fila de origen | `Efectos.cs` (`ViajeDeTitulo`), `Program.cs`, `Historias.Edicion.cs` |
+| Magnification | El texto de las secciones crece bajo el puntero | Las filas no cambian de tamaño ni de lugar, para que el clic caiga donde se apunta | `Efectos.cs` (`Lupa`), `Editor.cs` |
+| Blur | Preguntas importantes: retirar, descartar, finalizar, fecha dudosa, imprimir y exportar. Queda nítida la paciente afectada | Ventanas de trabajo normales | `Efectos.cs` (`Enfoque`) |
+
+### Hallazgos corregidos
+
+| # | Prio | Hallazgo | Solución |
+|---|---|---|---|
+| R1 | P1 | Abrir una sección recalculaba el diseño hasta 217 veces. | `Estilo.DistribuirUnaVez` agrupa el cálculo. En Wine, la primera apertura de **Consulta y antecedentes** pasó de unos 1100 ms a 160 ms y la de **Signos vitales** de unos 600 ms a 230 ms. |
+| R2 | P1 | Tras cambiar el tamaño de la ventana, algunas secciones conservaban el ancho anterior: los datos obstétricos se salían de la ventana mínima. | La sección toma el tamaño disponible antes de mostrarse. |
+| R3 | P2 | Contraste insuficiente en **Pendiente** (4,13:1) y **Finalizada** (4,47:1). | Tonos más oscuros: 5,49:1 y 5,82:1. Lo vigila una prueba. |
+| R4 | P2 | La bandeja vacía no decía qué hacer. | Debajo del mensaje aparece el siguiente paso según el filtro, la fecha y la búsqueda. |
+
+### Siguen abiertos
+
+F7 (la bandeja lee todas las historias en cada recarga), F10 (contraseña mínima de 6 caracteres y sin límite de intentos en el acceso local), F12 (instalador sin firma), F16 (sin integración continua) y U1 (todo en mayúsculas). Cambian datos, seguridad o la forma de escribir, así que necesitan una decisión previa.
+
+**Falta comprobar en Windows:** la fluidez de los efectos en los equipos del consultorio y con escalas de pantalla de 125 % y 150 %. Las pruebas de esta ronda se ejecutaron en Wine.

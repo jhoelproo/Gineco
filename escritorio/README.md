@@ -45,6 +45,10 @@ Al pulsar **Finalizar**, si quedan campos vacíos o valores predeterminados sin 
 
 La última respuesta explícita de alergias de la afiliada aparece con la fecha como referencia. El médico decide qué marcar en la atención actual. **Sí** abre el detalle y **No** lo oculta. Los signos vitales y la sección de pruebas, incluidos hallazgos y sonografías, se llenan en cada atención.
 
+## Efectos de la interfaz
+
+Las secciones del editor se funden al cambiar, el nombre de la paciente viaja de la bandeja al título de su historia, la lista de secciones se agranda bajo el puntero y la ventana se desenfoca al confirmar algo importante, dejando nítida a la paciente afectada. Los efectos no retrasan la escritura ni los clics. Para quitarlos, desactiva los **Efectos de animación** en la configuración de accesibilidad de Windows. Por escritorio remoto y en alto contraste se apagan solos.
+
 ## Datos obstétricos, alertas e indicaciones
 
 En **Consulta y antecedentes**, el grupo **Antecedentes gineco-obstétricos** recoge la FUM (dd/mm/aaaa, o «NO RECUERDA»), las gestas, partos, cesáreas y abortos, y el grupo sanguíneo con su Rh. Con el perfil **Paciente embarazada**, Gineco calcula la edad gestacional por FUM y la fecha probable de parto (FUM + 280 días) y avisa si supera las 42 semanas. Sin ese perfil muestra solo los días de amenorrea. La FUM no puede ser posterior a la atención ni tener más de dos años, y partos, cesáreas y abortos juntos no pueden superar las gestas. El PDF imprime estos datos al final de los antecedentes.

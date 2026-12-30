@@ -18,9 +18,9 @@ internal static class Estilo
     internal static Color FondoInsignia => SystemInformation.HighContrast ? Papel : Color.FromArgb(228, 242, 246);
     internal static Color Peligro => SystemInformation.HighContrast ? SystemColors.WindowText : Color.FromArgb(155, 47, 34);
     internal static Color FondoPeligro => SystemInformation.HighContrast ? SystemColors.Window : Color.FromArgb(253, 237, 234);
-    internal static Color Exito => SystemInformation.HighContrast ? SystemColors.WindowText : Color.FromArgb(24, 128, 72);
+    internal static Color Exito => SystemInformation.HighContrast ? SystemColors.WindowText : Color.FromArgb(18, 108, 60);
     internal static Color FondoExito => SystemInformation.HighContrast ? Papel : Color.FromArgb(232, 246, 238);
-    internal static Color Atencion => SystemInformation.HighContrast ? SystemColors.WindowText : Color.FromArgb(168, 104, 0);
+    internal static Color Atencion => SystemInformation.HighContrast ? SystemColors.WindowText : Color.FromArgb(143, 86, 0);
     internal static Color FondoAtencion => SystemInformation.HighContrast ? Papel : Color.FromArgb(255, 244, 217);
     internal static Color EnPrincipal => SystemInformation.HighContrast ? SystemColors.HighlightText : Color.White;
     internal static Font LetraFuerte => Fuente(11, true);
@@ -222,6 +222,21 @@ internal static class Estilo
     internal static void HabilitarDobleBufer(Control control) =>
         typeof(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
             ?.SetValue(control, true);
+
+    /// <summary>Aplica un cambio que afecta a muchos controles anidados y recalcula la distribución una
+    /// sola vez, de dentro hacia fuera, en vez de repetirla por cada control.</summary>
+    internal static void DistribuirUnaVez(Control raiz, Action cambio)
+    {
+        var contenedores = new List<Control> { raiz };
+        for (int i = 0; i < contenedores.Count; i++)
+            contenedores.AddRange(contenedores[i].Controls.Cast<Control>().Where(hijo => hijo.HasChildren));
+        foreach (var contenedor in contenedores) contenedor.SuspendLayout();
+        try { cambio(); }
+        finally
+        {
+            for (int i = contenedores.Count - 1; i >= 0; i--) contenedores[i].ResumeLayout();
+        }
+    }
 
     internal static void AvisoMayusculas(Control panel, params Control[] camposClave)
     {
