@@ -130,9 +130,13 @@ internal sealed class EntradaVital : FlowLayoutPanel
         advertencia.Visible = advertencia.Text.Length > 0;
     }
 
-    /// <summary>Resalta las casillas hasta que se vuelvan a editar.</summary>
-    internal void MarcarError()
+    /// <summary>Explica el error dentro de la tarjeta y resalta las casillas hasta que se vuelvan a editar.</summary>
+    internal void MarcarError(string mensaje)
     {
+        advertencia.ForeColor = Estilo.Peligro;
+        advertencia.Text = "⚠ " + mensaje;
+        advertencia.Visible = true;
+        (Controls.OfType<TextBox>().FirstOrDefault(cuadro => cuadro.Text.Trim().Length == 0) ?? primera).Focus();
         if (SystemInformation.HighContrast) return;
         foreach (var cuadro in Controls.OfType<TextBox>())
         {
@@ -179,9 +183,9 @@ internal sealed class EntradaVital : FlowLayoutPanel
         string valor = Texto();
         if (valor == original || valor.Length == 0) return valor;
         if (!FormatoValido(valor))
-            throw new ArgumentException(presion ? "Completa la presión arterial con ambos números." : $"Escribe un valor numérico en {AccessibleName}.");
+            throw Clinica.ErrorEnCampo(clave, presion ? "Completa la presión arterial con ambos números." : $"Escribe un valor numérico en {AccessibleName}.");
         if (RangosVitales.Revisar(clave, valor) is { Nivel: NivelVital.Imposible } revision)
-            throw new ArgumentException(revision.Mensaje);
+            throw Clinica.ErrorEnCampo(clave, revision.Mensaje);
         return valor;
     }
 }

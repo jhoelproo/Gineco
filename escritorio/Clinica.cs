@@ -50,25 +50,33 @@ internal static class Clinica
     internal static DateTime HoraHospital(DateTimeOffset instante) =>
         TimeZoneInfo.ConvertTime(instante, TimeZoneInfo.FindSystemTimeZoneById("SA Western Standard Time")).DateTime;
 
+    private const string DatoCampo = "campo";
+
+    /// <summary>Error de captura que indica a qué campo pertenece para mostrarlo a su lado.</summary>
+    internal static ArgumentException ErrorEnCampo(string campo, string mensaje) => new(mensaje) { Data = { [DatoCampo] = campo } };
+
+    internal static string? CampoConError(Exception error) => error.Data[DatoCampo] as string;
+
     internal static void Validar(Dictionary<string, string> campos, Atencion? anterior = null, bool finalizada = false)
     {
         if (string.IsNullOrWhiteSpace(campos.GetValueOrDefault("nombre")))
-            throw new ArgumentException("Escribe el nombre completo de la paciente.");
+            throw ErrorEnCampo("nombre", "Escribe el nombre completo de la paciente.");
         var edad = campos.GetValueOrDefault("edad", "");
         if (edad != anterior?.Valor("edad") && edad.Length > 0 && (!int.TryParse(edad, out int valor) || valor is < 0 or > 130))
-            throw new ArgumentException("Introduce una edad entre 0 y 130.");
+            throw ErrorEnCampo("edad", "Introduce una edad entre 0 y 130.");
         NormalizarNumero(campos, anterior, "cedula", "Cédula", 11);
         NormalizarNumero(campos, anterior, "telefono", "Teléfono", 10);
         campos["nss"] = campos.GetValueOrDefault("nss", "").Trim();
         if (finalizada && DetallePendiente(campos) is { } pendiente)
-            throw new ArgumentException(pendiente.Mensaje);
+            throw ErrorEnCampo(pendiente.Campo, pendiente.Mensaje);
     }
 
     private static void NormalizarNumero(Dictionary<string, string> campos, Atencion? anterior, string clave, string etiqueta, int longitud)
     {
         string valor = campos.GetValueOrDefault(clave, "");
-        if (anterior is null || valor != anterior.Valor(clave))
-            campos[clave] = NormalizarIdentificador(valor, etiqueta, longitud);
+        if (anterior is not null && valor == anterior.Valor(clave)) return;
+        try { campos[clave] = NormalizarIdentificador(valor, etiqueta, longitud); }
+        catch (ArgumentException error) { throw ErrorEnCampo(clave, error.Message); }
     }
 
     internal static readonly TimeSpan MargenFechaFutura = TimeSpan.FromMinutes(10);
@@ -80,7 +88,7 @@ internal static class Clinica
     {
         if (guardada == fecha) return null;
         if (fecha > ahora + MargenFechaFutura)
-            throw new ArgumentException("La fecha de atención no puede ser posterior a la hora actual del hospital.");
+            throw ErrorEnCampo("fecha", "La fecha de atención no puede ser posterior a la hora actual del hospital.");
         return ahora - fecha > DiferenciaFechaInusual
             ? $"La fecha de atención ({FechaPresentada(fecha)}) tiene más de 24 horas. ¿Es correcta?"
             : null;

@@ -10,6 +10,7 @@ internal sealed partial class Historias
     private readonly Panel bannerSeguridad = new() { Dock = DockStyle.Top, AutoSize = true, Visible = false, Name = "bannerSeguridad" };
     private readonly Panel resumenSeleccion = new() { Dock = DockStyle.Bottom, AutoSize = true, Visible = false, Name = "resumenSeleccion", BackColor = Estilo.Superficie, Padding = new Padding(18, 5, 18, 5) };
     private readonly Label textoResumenSeleccion = Estilo.Texto("", 9);
+    private readonly Label motivoAcciones = Estilo.Texto("", 9, true);
     private Button? botonConfigurarRespaldo;
 
     private Control CrearCabecera(bool bloqueoDisponible)
@@ -134,8 +135,7 @@ internal sealed partial class Historias
     protected override void OnLayout(LayoutEventArgs evento)
     {
         AjustarBannerSeguridad();
-        if (seleccionActual is not null || seleccionadasCount > 1)
-            resumenSeleccion.Visible = ClientSize.Height >= 630 || !bannerSeguridad.Visible;
+        resumenSeleccion.Visible = MostrarResumen;
         base.OnLayout(evento);
     }
 
@@ -215,9 +215,22 @@ internal sealed partial class Historias
     private Control CrearResumenSeleccion()
     {
         textoResumenSeleccion.ForeColor = Estilo.Secundario;
+        textoResumenSeleccion.Name = "textoResumenSeleccion";
+        textoResumenSeleccion.AutoSize = false;
         textoResumenSeleccion.AutoEllipsis = true;
         textoResumenSeleccion.Dock = DockStyle.Fill;
-        resumenSeleccion.Controls.Add(textoResumenSeleccion);
+        textoResumenSeleccion.Margin = Padding.Empty;
+        motivoAcciones.Name = "motivoAcciones";
+        motivoAcciones.ForeColor = Estilo.Tinta;
+        motivoAcciones.MinimumSize = new Size(0, motivoAcciones.Font.Height + 2);
+        motivoAcciones.Margin = new Padding(12, 0, 0, 0);
+        var fila = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
+        fila.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        fila.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        fila.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        fila.Controls.Add(textoResumenSeleccion, 0, 0);
+        fila.Controls.Add(motivoAcciones, 1, 0);
+        resumenSeleccion.Controls.Add(fila);
         resumenSeleccion.Paint += (_, evento) =>
         {
             using var linea = new Pen(Estilo.BordeSuave);
@@ -226,23 +239,33 @@ internal sealed partial class Historias
         return resumenSeleccion;
     }
 
-    private FilaHistoria? seleccionActual;
-    private int seleccionadasCount;
+    /// <summary>El aviso de guardado ocupa el mismo lugar que el resumen, y en una ventana baja con
+    /// el aviso de seguridad se cede ese espacio a la lista.</summary>
+    private bool MostrarResumen => ultimoGuardado is null && textoResumenSeleccion.Text.Length > 0 &&
+        (ClientSize.Height >= 630 || !bannerSeguridad.Visible);
 
     private void ActualizarResumenSeleccion(FilaHistoria? fila, int seleccionadas)
     {
-        seleccionActual = fila;
-        seleccionadasCount = seleccionadas;
-        if (fila is null)
+        (textoResumenSeleccion.Text, motivoAcciones.Text) = fila switch
         {
-            resumenSeleccion.Visible = false;
-            return;
-        }
-        textoResumenSeleccion.Text = seleccionadas > 1
-            ? $"{seleccionadas} atenciones seleccionadas · Clic derecho o Eliminar del listado para mover o retirar"
-            : $"Seleccionada: {fila.Nombre} · {fila.Estado} · {fila.Fecha} — Doble clic o Enter para abrir";
-        resumenSeleccion.Visible = ClientSize.Height >= 630 || !bannerSeguridad.Visible;
+            null when lista.Rows.Count == 0 => ("", ""),
+            null => ("Ninguna paciente seleccionada", "Elige una paciente para abrir, imprimir o exportar"),
+            _ when seleccionadas > 1 => ($"{seleccionadas} atenciones seleccionadas · Clic derecho para mover o retirar",
+                "Elige solo una para abrir, imprimir o exportar"),
+            _ => ($"Seleccionada: {fila.Nombre} · {fila.Estado} · {fila.Fecha}", MotivoDeAcciones(fila))
+        };
+        resumenSeleccion.Visible = MostrarResumen;
     }
+
+    /// <summary>Explica por qué hay botones apagados; Windows no muestra ayudas sobre ellos.</summary>
+    private string MotivoDeAcciones(FilaHistoria fila) => fila switch
+    {
+        _ when !PuedeAbrir(fila) => "Solo se puede abrir en el puesto donde se empezó",
+        { Admision.SoloRemota: true } => "Se atiende en otro puesto; aquí no se puede imprimir ni exportar",
+        { Atencion: null } => "Abre y finaliza la historia para poder imprimirla",
+        { Atencion.Finalizada: false } => "Finaliza la historia para imprimir o dar indicaciones",
+        _ => "Doble clic o Enter para abrir"
+    };
 
     private void PrepararAtajos()
     {

@@ -12,6 +12,7 @@ internal sealed partial class Historias
     {
         if (abriendoEditor) return;
         abriendoEditor = true;
+        ultimoGuardado = null;
         var llave = Guid.NewGuid();
         long? imprimirAlCerrar = null;
         try
@@ -71,6 +72,7 @@ internal sealed partial class Historias
         var resultado = editor.ShowDialog(this);
         renovar.Stop();
         await latido;
+        if (resultado == DialogResult.OK) RegistrarGuardado(editor);
         return resultado == DialogResult.OK && editor.SolicitaImpresion ? editor.HistoriaGuardada : null;
     }
 

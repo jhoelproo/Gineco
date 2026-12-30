@@ -272,6 +272,7 @@ internal sealed partial class Historias : Form
         Controls.Add(marco);
         Controls.Add(CrearFiltros());
         Controls.Add(CrearResumenSeleccion());
+        Controls.Add(CrearAvisoGuardado());
         Controls.Add(pie);
         Controls.Add(barraSuperior);
         Controls.Add(CrearBannerSeguridad());
@@ -316,7 +317,14 @@ internal sealed partial class Historias : Form
         panel.Controls.Add(boton);
     }
 
-    private FilaHistoria? Seleccion => lista.CurrentRow?.DataBoundItem as FilaHistoria;
+    /// <summary>Paciente sobre la que actúan los botones: siempre una fila resaltada, nunca una que
+    /// conserve el foco sin estar seleccionada.</summary>
+    private FilaHistoria? Seleccion => lista.SelectedRows.Count switch
+    {
+        0 => null,
+        1 => lista.SelectedRows[0].DataBoundItem as FilaHistoria,
+        _ => (lista.CurrentRow is { Selected: true } actual ? actual : lista.SelectedRows[0]).DataBoundItem as FilaHistoria
+    };
 
     private void ActualizarAcciones()
     {

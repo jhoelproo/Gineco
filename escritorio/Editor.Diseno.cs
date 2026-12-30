@@ -100,19 +100,6 @@ internal sealed partial class Editor
     private bool Aplica(string clave) =>
         Perfiles.Aplica(clave, otra => selecciones.TryGetValue(otra, out var seleccion) ? seleccion.Valor : "");
 
-    /// <summary>Resalta el campo que impide guardar hasta que se vuelva a editar.</summary>
-    private static void MarcarError(TextBox campo)
-    {
-        if (SystemInformation.HighContrast) return;
-        campo.BackColor = Estilo.FondoPeligro;
-        void Limpiar(object? remitente, EventArgs evento)
-        {
-            campo.BackColor = SystemColors.Window;
-            campo.TextChanged -= Limpiar;
-        }
-        campo.TextChanged += Limpiar;
-    }
-
     private void PrepararAtajos()
     {
         KeyPreview = true;

@@ -79,6 +79,7 @@ internal sealed partial class Historias
         if (lista.Rows[evento.RowIndex].Selected) return;
         lista.ClearSelection();
         lista.CurrentCell = lista.Rows[evento.RowIndex].Cells[Math.Max(0, evento.ColumnIndex)];
+        lista.Rows[evento.RowIndex].Selected = true;
     }
 
     private Control CrearBarraSuperior(Control acciones, Button? configuracion, IActualizaciones? actualizaciones)
@@ -260,7 +261,7 @@ internal sealed partial class Historias
             Impresion = fila.Atencion is { } historia ? trabajos.GetValueOrDefault(historia.Id)?.Estado : null
         }).ToList();
         ActualizarContadores();
-        Filtrar();
+        Filtrar(cambiaVista: false);
     }
 
     private void ActualizarContadores()
@@ -279,9 +280,16 @@ internal sealed partial class Historias
         return filasBandeja.Where(fila => FiltroDeHistorias.Incluye(Periodo, fila.FechaBandeja, ahora));
     }
 
-    private void Filtrar()
+    /// <summary>Vuelve a llenar la lista. Si el médico cambió el filtro o la búsqueda, empieza por la
+    /// primera coincidencia; si solo se actualizaron los datos, conserva la posición y nunca
+    /// sustituye a la paciente elegida por otra.</summary>
+    private void Filtrar(bool cambiaVista = true)
     {
         menuHistoria.Close();
+        if (cambiaVista) ultimoGuardado = null;
+        bool habiaFilas = lista.Rows.Count > 0;
+        int posicion = cambiaVista ? -1 : lista.FirstDisplayedScrollingRowIndex;
+        string? primera = posicion > 0 ? (lista.Rows[posicion].DataBoundItem as FilaHistoria)?.Clave : null;
         var elegida = Seleccion;
         var seleccionadas = FilasSeleccionadas().Select(fila => fila.Clave).ToHashSet();
         var consulta = buscar.Text.Trim();
@@ -291,7 +299,7 @@ internal sealed partial class Historias
             .Where(fila => FiltroDeHistorias.Coincide(fila.Nombre, fila.Cedula, fila.Nss, consulta, identificador))
             .ToList();
         lista.DataSource = visibles;
-        RestaurarSeleccion(visibles, elegida);
+        if (!RestaurarSeleccion(visibles, elegida) && !cambiaVista && habiaFilas) QuitarSeleccion();
         if (seleccionadas.Count > 1)
             foreach (DataGridViewRow fila in lista.Rows)
                 fila.Selected = fila.DataBoundItem is FilaHistoria historia && seleccionadas.Contains(historia.Clave);
@@ -304,15 +312,31 @@ internal sealed partial class Historias
         bandejaVacia.Visible = visibles.Count == 0;
         resultados.Text = visibles.Count == 0 ? "" : resumen;
         lista.Visible = visibles.Count > 0;
+        RestaurarPosicion(visibles, posicion, primera);
+        ActualizarAvisoGuardado(visibles);
         ActualizarAcciones();
     }
 
-    private void RestaurarSeleccion(List<FilaHistoria> visibles, FilaHistoria? elegida)
+    private void RestaurarPosicion(List<FilaHistoria> visibles, int posicion, string? primera)
     {
-        if (elegida is null) return;
+        if (posicion < 0 || lista.Rows.Count == 0 || lista.DisplayedRowCount(true) == 0) return;
+        int ancla = primera is null ? -1 : visibles.FindIndex(fila => fila.Clave == primera);
+        lista.FirstDisplayedScrollingRowIndex = ancla >= 0 ? ancla : Math.Min(posicion, lista.Rows.Count - 1);
+    }
+
+    private void QuitarSeleccion()
+    {
+        lista.CurrentCell = null;
+        lista.ClearSelection();
+    }
+
+    private bool RestaurarSeleccion(List<FilaHistoria> visibles, FilaHistoria? elegida)
+    {
+        if (elegida is null) return false;
         int indice = visibles.FindIndex(fila => elegida.Admision is { } d
             ? fila.Admision?.Id == d.Id : fila.Atencion?.Id == elegida.Atencion!.Id);
         if (indice >= 0) lista.CurrentCell = lista.Rows[indice].Cells[0];
+        return indice >= 0;
     }
 
     private string TextoDeResultados(int cantidad, string consulta) => cantidad switch

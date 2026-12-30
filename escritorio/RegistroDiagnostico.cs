@@ -8,8 +8,12 @@ internal static class RegistroDiagnostico
     internal static string CarpetaPorDefecto =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Gineco");
 
+    /// <summary>Carpeta donde escribe <see cref="RegistrarPorDefecto"/>. Las pruebas usan otra para no mezclar
+    /// sus fallos simulados con los del puesto.</summary>
+    internal static string CarpetaDeRegistro { get; set; } = CarpetaPorDefecto;
+
     internal static string RegistrarPorDefecto(Exception? error, string origen) =>
-        Registrar(CarpetaPorDefecto, error, origen);
+        Registrar(CarpetaDeRegistro, error, origen);
 
     internal static string Registrar(string carpetaBase, Exception? error, string origen)
     {

@@ -69,6 +69,12 @@ internal static class Estilo
         boton.Cursor = Cursors.Hand;
         boton.Margin = new Padding(0, 3, 8, 3);
         if (acento is { } activo) boton.EnabledChanged += (_, _) => PintarBoton(boton, activo);
+        else boton.EnabledChanged += (_, _) =>
+        {
+            boton.BackColor = boton.Enabled ? Papel : Fondo;
+            boton.ForeColor = boton.Enabled ? Tinta : Secundario;
+            boton.FlatAppearance.BorderColor = boton.Enabled ? Linea : BordeSuave;
+        };
         return boton;
     }
 
@@ -79,7 +85,7 @@ internal static class Estilo
         void Pintar()
         {
             boton.ForeColor = boton.Enabled ? Peligro : Secundario;
-            boton.FlatAppearance.BorderColor = boton.Enabled ? Peligro : Linea;
+            boton.FlatAppearance.BorderColor = boton.Enabled ? Peligro : BordeSuave;
         }
         boton.FlatAppearance.MouseOverBackColor = FondoPeligro;
         boton.EnabledChanged += (_, _) => Pintar();
@@ -199,6 +205,11 @@ internal static class Estilo
             evento.Graphics.DrawRectangle(borde, 0, 0, tarjeta.Width - 1, tarjeta.Height - 1);
         };
     }
+
+    /// <summary>Lee el mensaje en voz alta si hay un lector de pantalla activo.</summary>
+    internal static void Anunciar(Label mensaje) => mensaje.AccessibilityObject.RaiseAutomationNotification(
+        System.Windows.Forms.Automation.AutomationNotificationKind.ActionCompleted,
+        System.Windows.Forms.Automation.AutomationNotificationProcessing.ImportantMostRecent, mensaje.Text);
 
     internal static Panel Separador(int ancho = 360, int margenVertical = 10) => new()
     {

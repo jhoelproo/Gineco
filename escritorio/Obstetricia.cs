@@ -34,11 +34,11 @@ internal static class Obstetricia
         if (texto.Length == 0 || FumEsDesconocida(texto)) return null;
         string normal = texto.Replace('-', '/').Replace('.', '/');
         if (!DateTime.TryParseExact(normal, ["d/M/yyyy", "dd/MM/yyyy"], Cultura, DateTimeStyles.None, out var fum))
-            throw new ArgumentException("Escribe la FUM como dd/mm/aaaa, o «NO RECUERDA» si la paciente no la conoce.");
+            throw Clinica.ErrorEnCampo("fum", "Escribe la FUM como dd/mm/aaaa, o «NO RECUERDA» si la paciente no la conoce.");
         if (fum.Date > fechaAtencion.Date)
-            throw new ArgumentException("La FUM no puede ser posterior a la fecha de atención.");
+            throw Clinica.ErrorEnCampo("fum", "La FUM no puede ser posterior a la fecha de atención.");
         if (fechaAtencion.Date - fum.Date > TimeSpan.FromDays(366 * 2))
-            throw new ArgumentException("La FUM tiene más de dos años. Revisa la fecha o escribe «NO RECUERDA».");
+            throw Clinica.ErrorEnCampo("fum", "La FUM tiene más de dos años. Revisa la fecha o escribe «NO RECUERDA».");
         return fum.Date;
     }
 
@@ -83,12 +83,12 @@ internal static class Obstetricia
             string texto = datos.GetValueOrDefault(clave, "").Trim();
             if (texto.Length == 0) continue;
             if (!int.TryParse(texto, NumberStyles.None, CultureInfo.InvariantCulture, out int numero) || numero > MaximoEmbarazos)
-                throw new ArgumentException($"{Nombre(clave)} debe ser un número entero entre 0 y {MaximoEmbarazos}.");
+                throw Clinica.ErrorEnCampo(clave, $"{Nombre(clave)} debe ser un número entero entre 0 y {MaximoEmbarazos}.");
             valores[clave] = numero;
         }
         if (valores.TryGetValue("gestas", out int gestas) &&
             valores.GetValueOrDefault("partos") + valores.GetValueOrDefault("cesareas") + valores.GetValueOrDefault("abortos") > gestas)
-            throw new ArgumentException("Partos, cesáreas y abortos juntos no pueden superar el número de gestas.");
+            throw Clinica.ErrorEnCampo("gestas", "Partos, cesáreas y abortos juntos no pueden superar el número de gestas.");
     }
 
     /// <summary>Fórmula obstétrica abreviada, por ejemplo «G3 P1 C1 A0», o vacía si no hay gestas.</summary>

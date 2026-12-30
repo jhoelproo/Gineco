@@ -172,7 +172,7 @@ internal sealed partial class Archivo : IDisposable
         actual = actual with { Perfil = actual.Perfil ?? anterior?.Perfil };
         Clinica.Validar(actual.Campos, anterior, actual.Finalizada);
         if (anterior?.Finalizada == true && (!actual.Finalizada || string.IsNullOrWhiteSpace(motivo)))
-            throw new ArgumentException("Escribe el motivo de la corrección de la historia finalizada.");
+            throw Clinica.ErrorEnCampo(Editor.CampoMotivoCorreccion, "Escribe el motivo de la corrección de la historia finalizada.");
         using var transaccion = conexion.BeginTransaction();
         var id = anterior is null ? Insertar(autor, actual, transaccion) : Actualizar(autor, actual, anterior, transaccion);
         GuardarPerfilDeHistoria(id, actual, transaccion);

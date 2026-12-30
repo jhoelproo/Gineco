@@ -673,8 +673,9 @@ public sealed partial class Ventanas
 
             FiltroDeBandeja(ventana, "Finalizadas").Checked = true;
             var aviso = Descendientes(ventana).OfType<Label>().Single(l => l.Text == "Nueva paciente de Admisión");
-            SendMessage(aviso.Handle, LeftButtonDown, LeftButtonKey, Coordenadas(new Point(10, 10)));
-            SendMessage(aviso.Handle, LeftButtonUp, 0, Coordenadas(new Point(10, 10)));
+            // Un clic simulado con mensajes solo llega si ninguna otra ventana del escritorio tapa el aviso.
+            typeof(Control).GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .Invoke(aviso, [EventArgs.Empty]);
             Assert.True(FiltroDeBandeja(ventana, "Pendientes").Checked);
 
             using var cerrar = new System.Windows.Forms.Timer { Interval = 20 };

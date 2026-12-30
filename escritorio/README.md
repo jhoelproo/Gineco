@@ -130,6 +130,10 @@ Si Windows informa de un fallo del trabajo de impresión, la bandeja muestra **E
 
 Haz clic derecho sobre una fila para abrir la historia, imprimirla o exportar el PDF según su estado. Para quitar una atención, elige **Eliminar del listado**, confirma y solicita la contraseña de una cuenta de administrador. La autorización se usa para ese retiro. La historia y su registro de auditoría se conservan.
 
+Cuando la bandeja se actualiza, conserva la posición y la paciente elegida. Si esa paciente ya no está en la lista, no queda ninguna elegida y los botones se desactivan: Gineco nunca la sustituye por otra. Junto a los botones se explica por qué alguno no está disponible. Al guardar en el editor, una franja verde confirma el resultado y permite ir a la historia si quedó en otro filtro.
+
+Si un dato impide guardar, el editor va a ese campo y muestra el motivo debajo. El aviso desaparece al corregirlo.
+
 Si la búsqueda queda vacía con un filtro activo, pulsa **Buscar en todas**. En ventanas reducidas, el editor muestra un selector de secciones arriba del formulario. El estado junto al selector de perfil indica cuál se aplicó y si hay otro por aplicar. Desde la bandeja, **Cambiar médico** vuelve a solicitar la cuenta de acceso.
 
 La última sincronización muestra la fecha y hora del hospital. Si se pierde la conexión, Gineco conserva en pantalla el listado disponible y esa hora. Cuando recibe un lote completo, muestra **Sincronizando listado…** hasta que termine de ponerse al día.

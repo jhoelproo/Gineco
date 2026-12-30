@@ -116,26 +116,4 @@ internal sealed partial class Editor
         alertasClinicas.Visible = alertas.Count > 0;
         alertasClinicas.ResumeLayout();
     }
-
-    private void ValidarObstetricia(Dictionary<string, string> datos)
-    {
-        try { Obstetricia.LeerFum(datos.GetValueOrDefault("fum", ""), fecha.Value); }
-        catch (ArgumentException)
-        {
-            EnfocarConError("fum");
-            throw;
-        }
-        try { Obstetricia.ValidarFormula(datos); }
-        catch (ArgumentException)
-        {
-            EnfocarConError("gestas");
-            throw;
-        }
-    }
-
-    private void EnfocarConError(string clave)
-    {
-        EnfocarCampo(clave);
-        MarcarError(campos[clave]);
-    }
 }

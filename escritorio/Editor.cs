@@ -59,12 +59,12 @@ internal sealed partial class Editor : Form
     private readonly Button avanzar = Estilo.Boton("Siguiente");
     internal const int AnchoMinimoNavegacionLateral = 860;
     private const int MargenAlturaNavegacion = 30;
-    private FlowLayoutPanel? barraNavegacionPie;
     private FlowLayoutPanel? barraAccionesPie;
     private TableLayoutPanel? barraPie;
 
     internal long HistoriaGuardada { get; private set; }
     internal bool SolicitaImpresion { get; private set; }
+    internal string ResultadoGuardado { get; private set; } = "";
     private readonly bool imprimirAlFinalizar;
     private string? impedimentoDeEdicion;
 
@@ -82,8 +82,8 @@ internal sealed partial class Editor : Form
         if (perfilAplicado is not null)
             perfil.SelectedItem = perfil.Items.Cast<PerfilClinico>().FirstOrDefault(opcion => opcion.Id == perfilAplicado.Id);
         (laboratorios, sonografias) = CrearEntradasDeEstudios(valoresIniciales);
-        laboratorios.Editada += (_, _) => { aviso.Visible = false; RefrescarAvance(); };
-        sonografias.Editada += (_, _) => { aviso.Visible = false; RefrescarAvance(); };
+        laboratorios.Editada += (_, _) => { aviso.Visible = false; QuitarErrorDeCampo(); RefrescarAvance(); };
+        sonografias.Editada += (_, _) => { aviso.Visible = false; QuitarErrorDeCampo(); RefrescarAvance(); };
         Estilo.Ventana(this);
         Text = "Historia clínica";
         StartPosition = FormStartPosition.CenterParent;
@@ -630,19 +630,20 @@ internal sealed partial class Editor : Form
             Dock = DockStyle.Top,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 2,
-            RowCount = 1,
+            ColumnCount = 3,
+            RowCount = 2,
             BackColor = Estilo.Papel,
             Padding = new Padding(14, 4, 14, 6),
             Margin = Padding.Empty
         };
         barraPie = barra;
         barra.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        barra.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         barra.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        barra.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         barra.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         var navegacionSecciones = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
-        barraNavegacionPie = navegacionSecciones;
         retroceder.Click += (_, _) => navegacion.SelectedIndex--;
         avanzar.Click += (_, _) => navegacion.SelectedIndex++;
         navegacionSecciones.Controls.AddRange([retroceder, avanzar]);
@@ -654,17 +655,15 @@ internal sealed partial class Editor : Form
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = true,
+            WrapContents = false,
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
             Margin = Padding.Empty
         };
         barraAccionesPie = acciones;
+        ayudas.SetToolTip(SetAccion(acciones, "Cerrar", Close), "Cerrar el editor. Los cambios no finalizados quedan en el borrador recuperable.");
         if (anterior?.Finalizada == true)
         {
-            motivo.PlaceholderText = "Motivo de la corrección";
-            motivo.AccessibleName = "Motivo de la corrección";
-            motivo.Margin = new Padding(0, 8, 8, 3);
-            acciones.Controls.Add(motivo);
+            acciones.Controls.Add(CrearMotivoDeCorreccion());
             ayudas.SetToolTip(SetAccion(acciones, "Guardar corrección", () => Guardar(true), Estilo.Guardar), "Guardar la corrección con su motivo (Ctrl+S)");
         }
         else
@@ -674,16 +673,15 @@ internal sealed partial class Editor : Form
                 "Cerrar la atención. Los cambios posteriores requerirán un motivo (Ctrl+Enter)");
         }
         var descartar = Estilo.BotonPeligro("Descartar cambios");
-        descartar.Margin = new Padding(0, 3, 8, 3);
+        descartar.Margin = new Padding(0, 3, 24, 3);
         descartar.Click += (_, _) => DescartarBorrador();
-        acciones.Controls.Add(descartar);
         ayudas.SetToolTip(descartar, "Eliminar el borrador recuperable de esta sesión previa confirmación");
-        var cerrar = SetAccion(acciones, "Cerrar", Close);
-        cerrar.Margin = new Padding(0, 3, 0, 3);
-        ayudas.SetToolTip(cerrar, "Cerrar el editor. Los cambios no finalizados quedan en el borrador recuperable.");
+        var principal = acciones.Controls[^1];
+        principal.Margin = new Padding(0, principal.Margin.Top, 0, principal.Margin.Bottom);
 
-        barra.Controls.Add(navegacionSecciones, 0, 0);
-        barra.Controls.Add(acciones, 1, 0);
+        barra.Controls.Add(navegacionSecciones, 1, 0);
+        barra.Controls.Add(acciones, 2, 0);
+        barra.Controls.Add(descartar, 0, 0);
         pie.Controls.Add(aviso, 0, 0);
         pie.Controls.Add(estadoReserva, 0, 1);
         pie.Controls.Add(estadoBorrador, 0, 2);
@@ -693,17 +691,16 @@ internal sealed partial class Editor : Form
 
     protected override void OnLayout(LayoutEventArgs evento)
     {
-        if (ClientSize.Width > 0 && barraAccionesPie is not null && barraNavegacionPie is not null && barraPie is not null)
+        if (ClientSize.Width > 0 && barraAccionesPie is not null && barraPie is not null)
         {
-            int relleno = barraPie.Padding.Horizontal + LogicalToDeviceUnits(12);
-            int anchoAcciones = Math.Max(LogicalToDeviceUnits(160), ClientSize.Width - relleno - barraNavegacionPie.PreferredSize.Width);
-            int anchoUnaFila = barraAccionesPie.Controls.Cast<Control>().Sum(c => c.PreferredSize.Width + c.Margin.Horizontal);
-            var minimo = new Size(Math.Min(anchoAcciones, anchoUnaFila), 0);
-            var maximo = new Size(anchoAcciones, 0);
-            if (barraAccionesPie.MinimumSize != minimo || barraAccionesPie.MaximumSize != maximo)
+            // Si no caben en una fila, guardar y finalizar bajan juntos y siguen a la derecha.
+            int ocupado = barraPie.Controls.Cast<Control>().Sum(c => c.PreferredSize.Width + c.Margin.Horizontal);
+            bool caben = ocupado + barraPie.Padding.Horizontal <= ClientSize.Width;
+            var celda = caben ? new TableLayoutPanelCellPosition(2, 0) : new TableLayoutPanelCellPosition(0, 1);
+            if (barraPie.GetCellPosition(barraAccionesPie) != celda)
             {
-                barraAccionesPie.MinimumSize = minimo;
-                barraAccionesPie.MaximumSize = maximo;
+                barraPie.SetColumnSpan(barraAccionesPie, caben ? 1 : 3);
+                barraPie.SetCellPosition(barraAccionesPie, celda);
             }
         }
         base.OnLayout(evento);
@@ -727,23 +724,17 @@ internal sealed partial class Editor : Form
         datos["sonografias"] = sonografias.Valor();
         if (exigirNombre && datos["nombre"].Length == 0)
         {
-            navegacion.SelectedIndex = 0;
-            campos["nombre"].Focus();
-            MarcarError(campos["nombre"]);
-            throw new ArgumentException("Escribe el nombre completo de la paciente.");
+            throw Clinica.ErrorEnCampo("nombre", "Escribe el nombre completo de la paciente.");
         }
-        if (validarSignos) ValidarObstetricia(datos);
+        if (validarSignos)
+        {
+            Obstetricia.LeerFum(datos.GetValueOrDefault("fum", ""), fecha.Value);
+            Obstetricia.ValidarFormula(datos);
+        }
         foreach (var (clave, entrada) in vitales)
         {
             try { datos[clave] = entrada.Valor(); }
             catch (ArgumentException) when (!validarSignos) { datos[clave] = ""; }
-            catch (ArgumentException)
-            {
-                navegacion.SelectedIndex = 3;
-                entrada.SelectNextControl(null, true, true, true, false);
-                entrada.MarcarError();
-                throw;
-            }
         }
         return datos;
     }
@@ -763,12 +754,15 @@ internal sealed partial class Editor : Form
             if (!ConfirmarAntesDeGuardar(actual, finalizada)) return;
             HistoriaGuardada = archivo.Guardar(usuario, actual, anterior, motivo.Text.Trim());
             guardadoConfirmado = true;
+            ResultadoGuardado = anterior?.Finalizada == true ? "Corrección guardada"
+                : finalizada ? "Historia finalizada" : "Borrador guardado";
             SolicitaImpresion = finalizada && imprimirAlFinalizar && anterior?.Finalizada != true;
             DialogResult = DialogResult.OK;
         }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException)
         {
-            MostrarAviso(error.Message);
+            if (Clinica.CampoConError(error) is { } campo) MostrarErrorDeCampo(campo, error.Message);
+            else MostrarAviso(error.Message);
         }
         catch (SqliteException)
         {
@@ -789,24 +783,11 @@ internal sealed partial class Editor : Form
     private void RevisarDetalles(Dictionary<string, string> datos)
     {
         if (Clinica.DetallePendiente(datos) is { } pendiente)
-        {
-            navegacion.SelectedIndex = 1;
-            campos[pendiente.Campo].Focus();
-            MarcarError(campos[pendiente.Campo]);
-            throw new ArgumentException(pendiente.Mensaje);
-        }
+            throw Clinica.ErrorEnCampo(pendiente.Campo, pendiente.Mensaje);
         if (laboratorios.FaltaDetalle)
-        {
-            navegacion.SelectedIndex = 4;
-            laboratorios.EnfocarDetalle();
-            throw new ArgumentException("Completa el detalle de otros análisis antes de finalizar.");
-        }
+            throw Clinica.ErrorEnCampo(laboratorios.Name, "Completa el detalle de otros análisis antes de finalizar.");
         if (sonografias.FaltaDetalle)
-        {
-            navegacion.SelectedIndex = 4;
-            sonografias.EnfocarDetalle();
-            throw new ArgumentException("Especifica las otras sonografías antes de finalizar.");
-        }
+            throw Clinica.ErrorEnCampo(sonografias.Name, "Especifica las otras sonografías antes de finalizar.");
     }
 
     internal void EnfocarCampo(string clave)
@@ -824,5 +805,6 @@ internal sealed partial class Editor : Form
         aviso.Text = mensaje;
         aviso.AccessibleRole = AccessibleRole.Alert;
         aviso.Visible = true;
+        Estilo.Anunciar(aviso);
     }
 }

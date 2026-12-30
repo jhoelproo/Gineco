@@ -62,23 +62,7 @@ internal sealed class EntradaEstudios : FlowLayoutPanel
     internal bool TieneValor => habituales.Any(casilla => casilla.Checked) ||
         (otros.Checked && !string.IsNullOrWhiteSpace(detalle.Text));
     internal bool FaltaDetalle => otros.Checked && string.IsNullOrWhiteSpace(detalle.Text);
-    internal void EnfocarDetalle()
-    {
-        MarcarError();
-        detalle.Focus();
-    }
-
-    internal void MarcarError()
-    {
-        if (SystemInformation.HighContrast) return;
-        detalle.BackColor = Estilo.FondoPeligro;
-        void Limpiar(object? remitente, EventArgs evento)
-        {
-            detalle.BackColor = SystemColors.Window;
-            detalle.TextChanged -= Limpiar;
-        }
-        detalle.TextChanged += Limpiar;
-    }
+    internal TextBox Detalle => detalle;
 
     internal EdicionEstudios CapturarEdicion() => new(
         habituales.Where(casilla => casilla.Checked).Select(casilla => (string)casilla.Tag!).ToArray(),
